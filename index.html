@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Suchmaschinen sollen diese Seite nicht in ihren Index aufnehmen.
+
+  Das ist kein Verstecken: Die Erklaerung bleibt vollstaendig sichtbar, sofort lesbar und
+  ueber den Link im Play-Eintrag wie in der App erreichbar - genau das verlangen Art. 13
+  DSGVO und die Impressumspflicht. Sie muss "leicht erkennbar, unmittelbar erreichbar und
+  staendig verfuegbar" sein; in einer Suchmaschine auffindbar sein muss sie nicht.
+
+  Der Zweck ist ein anderer: Die Anschrift des Verantwortlichen ist eine Pflichtangabe und
+  steht deshalb hier - sie muss aber nicht ueber eine Namenssuche bei Google zu finden
+  sein. noindex trennt genau diese beiden Dinge.
+-->
+<meta name="robots" content="noindex, follow">
+<title>Privacy Policy — Sheet2Tab</title>
+<style>
+  :root {
+    --bg: #f2f3f5;
+    --bg-raised: #e8eaee;
+    --ink: #16181d;
+    --ink-soft: #5d6370;
+    --rule: #dadde2;
+    --accent: #0E6787;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1014;
+      --bg-raised: #21252d;
+      --ink: #eceef2;
+      --ink-soft: #9aa0ac;
+      --rule: #2a2e36;
+      --accent: #7CC9E6;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    line-height: 1.6;
+  }
+
+  .wrap {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 4.5rem 1.5rem 6rem;
+  }
+
+  header.masthead { margin-bottom: 3rem; }
+
+  .eyebrow {
+    font-family: var(--sans);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  h1 {
+    font-size: clamp(1.9rem, 4vw, 2.5rem);
+    margin: 0.4rem 0 0;
+    text-wrap: balance;
+    font-weight: 400;
+  }
+
+  .updated {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    margin-top: 0.6rem;
+  }
+
+  /* Sprachwahl: ein einziges Auswahlfeld statt einundzwanzig Verknuepfungen. */
+  .lang-pick {
+    font-family: var(--sans);
+    font-size: 0.85rem;
+    margin-top: 1.6rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+  .lang-pick label { color: var(--ink-soft); }
+  .lang-pick select {
+    font-family: inherit;
+    font-size: 0.9rem;
+    padding: 0.4rem 0.6rem;
+    color: var(--ink);
+    background: var(--bg-raised);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    max-width: 100%;
+  }
+
+  section {
+    margin-top: 2.6rem;
+    padding-top: 2.6rem;
+    border-top: 1px solid var(--rule);
+  }
+  section:first-of-type { border-top: none; padding-top: 0; }
+
+  h2 {
+    font-family: var(--sans);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin: 0 0 1rem;
+  }
+
+  p { margin: 0 0 1rem; max-width: 62ch; }
+  p:last-child { margin-bottom: 0; }
+
+  ul { margin: 0 0 1rem; padding-inline-start: 1.3rem; max-width: 62ch; }
+  li { margin-bottom: 0.5rem; }
+  li:last-child { margin-bottom: 0; }
+
+  .fact-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+  .fact {
+    background: var(--bg-raised);
+    border-radius: 6px;
+    padding: 0.9rem 1rem;
+    font-family: var(--sans);
+  }
+  .fact .label {
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .fact .value { font-size: 0.92rem; margin-top: 0.25rem; color: var(--ink); }
+
+  /* Vorrangklausel: steht nur ueber den neunzehn Uebersetzungen, nicht ueber DE und EN. */
+  .binding-note {
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+    background: var(--bg-raised);
+    border-inline-start: 3px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+    padding: 0.8rem 1rem;
+    margin-top: 1.5rem;
+    max-width: 62ch;
+  }
+
+  a { color: var(--accent); }
+
+  footer {
+    margin-top: 3.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+    font-family: var(--sans);
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+  }
+
+  /* Arabisch laeuft von rechts nach links; alles Uebrige ist logisch bemasst. */
+  [dir="rtl"] .binding-note { border-radius: 6px 0 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="eyebrow">Sheet2Tab</div>
+    <h1 id="doc-title">Privacy Policy</h1>
+    <div class="updated" id="doc-updated">Last updated: 30 December 2026</div>
+    <nav class="lang-pick">
+      <label for="lang">Language</label>
+      <select id="lang"></select>
+    </nav>
+  </header>
+
+  <main id="doc">
+    <noscript>
+      <section>
+        <h2>In short</h2>
+        <p>
+          Sheet2Tab reads sheet music from photos, adds harmonica tabs and plays it back. Recognition, engraving and
+          playback run entirely on your device, and the app itself <strong>sends no data</strong>. There
+          is no developer server, no user account, no advertising and no analytics by the developer. The app
+          uploads nothing; photos and scores only leave your device if you share, export or back them up
+          yourself, or if Android backup is turned on. The camera is used only to photograph sheet music. Google ML Kit
+          text recognition runs on the device and sends Google technical usage data, but no images.
+          An optional one-time purchase is handled entirely by Google Play; Google’s billing library
+          brings the Android permissions Internet and network state for this.
+          Questions: <a href="mailto:verynicedevelopments@gmail.com">verynicedevelopments@gmail.com</a>
+        </p>
+        <p>
+          Data controller: Gideon Hoja, Maschstraße 36, 38114 Braunschweig, Germany
+        </p>
+      </section>
+    </noscript>
+  </main>
+
+  <footer id="doc-footer">Sheet2Tab — Privacy Policy</footer>
+</div>
+
+<script>
+/* Datenschutzerklärung Sheet2Tab auf Deutsch und Englisch (Gerüst wie Harmonica Cheatsheet). Verbindlich: Deutsch und Englisch. */
+var T = {};
+
+T.de = {
+  name: "Deutsch", dir: "ltr",
+  title: "Datenschutzerklärung",
+  updated: "Stand: 30. Dezember 2026",
+  langLabel: "Sprache",
+  footer: "Sheet2Tab — Datenschutzerklärung",
+  facts: [
+    ["Fotos und Noten", "Werden von der App nicht hochgeladen"],
+    ["Konto / Anmeldung", "Nicht erforderlich"],
+    ["Werbung / Analyse durch den Anbieter", "Keine"],
+    ["Internetzugriff", "Nur für Google-Play-Käufe und ML-Kit-Diagnose"]
+  ],
+  sections: [
+    { h: "Kurz gesagt", p: [
+      "Sheet2Tab liest Noten aus Fotos, schreibt Mundharmonika-Tabs dazu und spielt sie ab. Erkennung, Notensatz und Wiedergabe laufen vollständig auf deinem Gerät, und die App <strong>sendet selbst keine Daten</strong>. Es gibt keinen Server des Anbieters, keine Nutzerkonten, keine Werbung und keine Analyse durch den Anbieter. Der Anbieter erhebt keine personenbezogenen Daten. Googles Texterkennung und Kaufabwicklung senden technische Diagnosedaten an Google, siehe unten."
+    ]},
+    { h: "Kamera, Fotos und Dateien", p: [
+      "Zum Fotografieren von Noten fragt die App einmalig die Berechtigung <em>Kamera</em> ab. Die Kamera läuft nur, solange der Aufnahmebildschirm offen ist."
+    ], ul: [
+      "Fotos aus der Galerie wählst du mit der Android-Fotoauswahl. Die App erhält nur die Bilder, die du auswählst, und hat keinen Zugriff auf den Rest deiner Galerie.",
+      "PDF- und MusicXML-Dateien öffnest du über den Android-Dateidialog. Die App erhält nur die gewählte Datei.",
+      "Fotos, erkannte Noten, deine Korrekturen und Bleistiftnotizen liegen nur im App-eigenen Speicher auf deinem Gerät. Löschst du ein Stück, sind sie weg; deinstallierst du die App, wird alles entfernt.",
+      "<strong>Die App lädt nichts hoch.</strong> Fotos und Noten verlassen dein Gerät nur, wenn du sie selbst teilst, exportierst oder sicherst oder wenn die Android-Datensicherung eingeschaltet ist (siehe unten)."
+    ]},
+    { h: "Texterkennung (Google ML Kit)", p: [
+      "Um Titel, Tempoangaben, Fingersätze, Akkordsymbole und Liedtexte zu lesen, nutzt die App die Texterkennung von Google ML Kit. Das Erkennungsmodell ist in der App enthalten und läuft auf deinem Gerät; die Bilder werden nirgendwohin gesendet.",
+      "Laut Google sendet ML Kit technische Nutzungs- und Leistungsdaten (Gerätetyp, App-Version, wie schnell die Erkennung lief und eine zufällige Kennung je Installation – nicht aber Bilder oder erkannten Text) verschlüsselt an Google, zur Diagnose und zur Auswertung der Nutzung. Der Anbieter dieser App erhält davon nichts. Einzelheiten: <a href=\"https://developers.google.com/ml-kit/android-data-disclosure\">developers.google.com/ml-kit/android-data-disclosure</a>."
+    ]},
+    { h: "Welche Daten auf dem Gerät liegen", p: [
+      "Neben deinen Stücken speichert die App ein paar Einstellungen lokal: helle oder dunkle Darstellung, Schreibweise der Tabs, Klang der Mundharmonika, ob Bleistiftnotizen und das aufgehellte Foto angezeigt werden, und ob Premium gekauft wurde.",
+      "Einige Lieder im Liederbuch sind nicht in jedem Land gemeinfrei. Damit die App sie dort ausblendet, liest sie das Land aus Mobilfunknetz, SIM-Karte und Systemsprache. Das geschieht nur auf dem Gerät; gespeichert oder gesendet wird es nicht.",
+      "Das sind keine personenbezogenen Daten, und die App sendet sie nirgendwohin. Wenn du die Android-Datensicherung aktiviert hast, sichert Android App-Daten (dazu können auch Fotos und Stücke gehören) in dein Google-Konto; das ist eine Funktion des Betriebssystems, nicht der App."
+    ]},
+    { h: "Einmalkauf über Google Play", p: [
+      "Sheet2Tab ist kostenlos. Mehrere Seiten, PDF, weitere Instrumente, Begleitung, Tempotrainer und Export lassen sich mit einem <strong>einmaligen In-App-Kauf</strong> („Premium“) freischalten. Den Kauf wickelt Google Play ab: Die App fragt bei der Play-Store-App auf deinem Gerät nach, ob der Kauf vorliegt — einen eigenen Server hat sie nicht. Googles Kaufbibliothek (Google Play Billing Library) bringt die Android-Berechtigungen <em>Internet</em> und <em>Netzwerkstatus</em> mit; darüber kann Google technische Diagnosedaten zum Kaufvorgang an sich selbst übermitteln. Der Anbieter dieser App erhält davon nichts.",
+      "Zahlungsdaten werden ausschließlich von Google verarbeitet; der Anbieter sieht weder Name noch Anschrift noch Zahlungsmittel. Dafür gilt Googles Datenschutzerklärung: <a href=\"https://policies.google.com/privacy\">policies.google.com/privacy</a>.", "Zum Bewerten der App kann ein Fenster von Google Play erscheinen. Was du dort eingibst, geht direkt an Google Play."
+    ]},
+    { h: "Berechtigungen im Überblick", ul: [
+      "<strong>Kamera</strong> — nur zum Fotografieren von Noten, siehe oben.",
+      "<strong>Google Play Billing</strong> — für den Einmalkauf über die Play-Store-App.",
+      "<strong>Internet und Netzwerkstatus</strong> — bringen Googles Kauf- und ML-Kit-Bibliotheken mit, genutzt für die Kaufabwicklung und Googles Diagnosedaten; die App selbst sendet darüber keine Daten."
+    ], p: [
+      "Weitere Berechtigungen fordert die App nicht an. Es gibt keine Werbung, keine Analyse durch den Anbieter und keinen Server des Anbieters. Welche technischen Daten Googles Bausteine senden, steht oben unter „Texterkennung“ und „Einmalkauf“."
+    ]},
+    { h: "Kinder", p: [
+      "Die App richtet sich an Musiker jeden Alters. Der Anbieter erhebt von niemandem Daten — auch nicht von Kindern."
+    ]},
+    { h: "Offener Quellcode", p: [
+      "Sheet2Tab ist freie Software unter der AGPL-3.0. Der Quellcode ist öffentlich: <a href=\"https://github.com/NiceDevelopments/sheet2tab\">github.com/NiceDevelopments/sheet2tab</a>."
+    ]},
+    { h: "Änderungen dieser Erklärung", p: [
+      "Sollte sich die Funktionsweise der App ändern, wird diese Seite entsprechend aktualisiert und das Datum oben angepasst."
+    ]},
+    { h: "Verantwortlich", p: [
+      "Gideon Hoja<br>Maschstraße 36<br>38114 Braunschweig<br>Deutschland"
+    ]},
+    { h: "Kontakt", p: [
+      "Fragen zum Datenschutz beantworten wir gerne: <a href=\"mailto:verynicedevelopments@gmail.com\">verynicedevelopments@gmail.com</a>"
+    ]}
+  ]
+};
+
+T.en = {
+  name: "English", dir: "ltr",
+  title: "Privacy Policy",
+  updated: "Last updated: 30 December 2026",
+  langLabel: "Language",
+  footer: "Sheet2Tab — Privacy Policy",
+  facts: [
+    ["Photos and scores", "Not uploaded by the app"],
+    ["Account / sign-in", "Not required"],
+    ["Ads / analytics by the developer", "None"],
+    ["Internet access", "Only for Google Play purchases and ML Kit diagnostics"]
+  ],
+  sections: [
+    { h: "In short", p: [
+      "Sheet2Tab reads sheet music from photos, adds harmonica tabs and plays it back. Recognition, engraving and playback run entirely on your device, and the app itself <strong>sends no data</strong>. There is no developer server, no user account, no advertising and no analytics by the developer. The developer collects no personal data. Google’s text recognition and purchase components send technical diagnostic data to Google, see below."
+    ]},
+    { h: "Camera, photos and files", p: [
+      "To photograph sheet music, the app asks once for the <em>camera</em> permission. The camera only runs while the photo screen is open."
+    ], ul: [
+      "You choose photos from your gallery with the Android photo picker. The app only receives the pictures you select and has no access to the rest of your gallery.",
+      "You open PDF and MusicXML files with the Android file dialog. The app only receives the file you choose.",
+      "Photos, recognized notes, your corrections and pencil markings are stored only in the app’s own storage on your device. Deleting a piece removes them; uninstalling the app removes everything.",
+      "<strong>The app uploads nothing.</strong> Photos and sheet music only leave your device if you share, export or back them up yourself, or if Android backup is turned on (see below)."
+    ]},
+    { h: "Text recognition (Google ML Kit)", p: [
+      "To read titles, tempo markings, fingerings, chord symbols and lyrics, the app uses Google ML Kit text recognition. The recognition model is built into the app and runs on your device; the images are not sent anywhere.",
+      "According to Google, ML Kit sends technical usage and performance data (device type, app version, how fast recognition ran and a random per-installation identifier – but not images or recognized text), encrypted, to Google for diagnostics and usage analytics. The developer of this app receives none of it. Details: <a href=\"https://developers.google.com/ml-kit/android-data-disclosure\">developers.google.com/ml-kit/android-data-disclosure</a>."
+    ]},
+    { h: "What is stored on the device", p: [
+      "Besides your pieces, the app stores a few settings locally: light or dark theme, tab notation, harmonica sound, whether pencil markings and the brightened photo are shown, and whether Premium has been purchased.",
+      "Some songs in the songbook are not in the public domain in every country. To hide them there, the app reads the country from the mobile network, the SIM card and the system locale. This happens on the device only; it is neither stored nor sent.",
+      "None of this is personal data, and the app does not send it anywhere. If you have Android backup enabled, Android saves app data (which can include photos and pieces) to your Google account; that is a function of the operating system, not of this app."
+    ]},
+    { h: "One-time purchase on Google Play", p: [
+      "Sheet2Tab is free. Several pages, PDF, more instruments, accompaniment, the speed trainer and export can be unlocked with a <strong>one-time in-app purchase</strong> (“Premium”). Google Play handles the purchase: the app asks the Play Store app on your device whether the purchase exists — it has no server of its own. Google’s billing library (Google Play Billing Library) brings the Android permissions <em>Internet</em> and <em>network state</em> with it; through them Google may transmit technical diagnostic data about the purchase to itself. The developer of this app receives none of it.",
+      "Payment data is processed exclusively by Google; the developer never sees your name, address or payment method. Google’s privacy policy applies: <a href=\"https://policies.google.com/privacy\">policies.google.com/privacy</a>.", "A Google Play window may appear so you can rate the app. What you enter there goes directly to Google Play."
+    ]},
+    { h: "Permissions at a glance", ul: [
+      "<strong>Camera</strong> — only to photograph sheet music, see above.",
+      "<strong>Google Play Billing</strong> — for the one-time purchase through the Play Store app.",
+      "<strong>Internet and network state</strong> — come with Google’s billing and ML Kit libraries and are used for purchases and Google’s diagnostic data; the app itself sends no data through them."
+    ], p: [
+      "The app requests no other permissions. There is no advertising, no analytics by the developer and no developer server. The technical data sent by Google’s components is described above under “Text recognition” and “One-time purchase”."
+    ]},
+    { h: "Children", p: [
+      "The app is aimed at musicians of any age. The developer collects data from nobody — children included."
+    ]},
+    { h: "Open source", p: [
+      "Sheet2Tab is free software under the AGPL-3.0. The source code is public: <a href=\"https://github.com/NiceDevelopments/sheet2tab\">github.com/NiceDevelopments/sheet2tab</a>."
+    ]},
+    { h: "Changes to this policy", p: [
+      "If the way the app works changes, this page will be updated accordingly and the date above adjusted."
+    ]},
+    { h: "Data controller", p: [
+      "Gideon Hoja<br>Maschstraße 36<br>38114 Braunschweig<br>Germany"
+    ]},
+    { h: "Contact", p: [
+      "We are happy to answer privacy questions: <a href=\"mailto:verynicedevelopments@gmail.com\">verynicedevelopments@gmail.com</a>"
+    ]}
+  ]
+};
+
+
+/*
+ * Reihenfolge des Auswahlfelds - dieselbe wie `languageMenuOrder` in der App: erst die Sprachen
+ * in lateinischer Schrift alphabetisch nach ihrem Eigennamen (ohne Diakritika), dann die
+ * uebrigen nach Sprachkennung. Wer seine Sprache in der App gefunden hat, findet sie hier an
+ * derselben Stelle.
+ */
+var ORDER = ["de", "en"];
+
+/*
+ * Dieselben Fallstricke wie in der App (LANGUAGE_ALIASES in i18n/Strings.kt): Indonesisch kommt
+ * historisch als `in`, Norwegisch je nach Geraet als `no` oder `nn`. Dazu die Regionalformen,
+ * die Browser liefern - `pt-BR`, `zh-Hans-CN`, `nb-NO` werden auf ihre Basis gekuerzt.
+ */
+var ALIASES = { "in": "id", "no": "nb", "nn": "nb", "iw": "en" };
+
+function normalize(tag) {
+  if (!tag) return null;
+  var base = String(tag).toLowerCase().split("-")[0];
+  if (ALIASES[base]) base = ALIASES[base];
+  return T[base] ? base : null;
+}
+
+/*
+ * Die Sprachwahl in der Reihenfolge ihrer Verlaesslichkeit:
+ *   1. `?lang=` - das haengt die App an, wenn sie die Seite oeffnet. Sie kennt ihre eigene
+ *      Anzeigesprache, und die muss nicht die Systemsprache sein.
+ *   2. `#de`/`#en` - die Sprunganker der alten zweisprachigen Fassung, damit vorhandene
+ *      Verweise weiter treffen.
+ *   3. die Browsersprachen.
+ *   4. Englisch.
+ */
+function pickLang() {
+  var byQuery = normalize(new URLSearchParams(window.location.search).get("lang"));
+  if (byQuery) return byQuery;
+
+  var byHash = normalize(window.location.hash.replace("#", ""));
+  if (byHash) return byHash;
+
+  var list = navigator.languages || [navigator.language];
+  for (var i = 0; i < list.length; i++) {
+    var hit = normalize(list[i]);
+    if (hit) return hit;
+  }
+  return "en";
+}
+
+function ul(items) {
+  var out = "<ul>";
+  for (var i = 0; i < items.length; i++) out += "<li>" + items[i] + "</li>";
+  return out + "</ul>";
+}
+
+function paragraphs(items) {
+  var out = "";
+  for (var i = 0; i < items.length; i++) out += "<p>" + items[i] + "</p>";
+  return out;
+}
+
+function render(code) {
+  var t = T[code];
+  if (!t) return;
+
+  document.documentElement.lang = code;
+  document.documentElement.dir = t.dir;
+  document.title = t.title + " — Sheet2Tab";
+  document.getElementById("doc-title").textContent = t.title;
+  document.getElementById("doc-updated").textContent = t.updated;
+  document.getElementById("doc-footer").textContent = t.footer;
+  document.querySelector(".lang-pick label").textContent = t.langLabel;
+
+  var html = "<div class=\"fact-grid\">";
+  for (var f = 0; f < t.facts.length; f++) {
+    html += "<div class=\"fact\"><div class=\"label\">" + t.facts[f][0] +
+            "</div><div class=\"value\">" + t.facts[f][1] + "</div></div>";
+  }
+  html += "</div>";
+
+  // Die Vorrangklausel steht nur ueber den neunzehn Uebersetzungen, nicht ueber DE und EN.
+  if (t.binding) html += "<div class=\"binding-note\">" + t.binding + "</div>";
+
+  for (var s = 0; s < t.sections.length; s++) {
+    var sec = t.sections[s];
+    html += "<section><h2>" + sec.h + "</h2>";
+    /*
+     * Absatz und Aufzaehlung werden in der Reihenfolge ausgegeben, in der sie im Objekt stehen.
+     * Das ist kein Zufall, sondern die Absicht: Im Berechtigungsabschnitt nennt die Liste die
+     * Berechtigung und der Absatz zieht daraus den Schluss ("das ist die einzige") - dort steht
+     * `ul` deshalb vor `p`, ueberall sonst umgekehrt. JavaScript erhaelt die Reihenfolge der
+     * Schluessel eines Objektliterals, also braucht es dafuer kein zusaetzliches Feld.
+     */
+    var keys = Object.keys(sec);
+    for (var k = 0; k < keys.length; k++) {
+      if (keys[k] === "p") html += paragraphs(sec.p);
+      else if (keys[k] === "ul") html += ul(sec.ul);
+    }
+    html += "</section>";
+  }
+
+  document.getElementById("doc").innerHTML = html;
+  document.getElementById("lang").value = code;
+}
+
+(function boot() {
+  var select = document.getElementById("lang");
+  for (var i = 0; i < ORDER.length; i++) {
+    var code = ORDER[i];
+    if (!T[code]) continue;
+    var opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = T[code].name;
+    select.appendChild(opt);
+  }
+
+  select.addEventListener("change", function () {
+    render(select.value);
+    // Die Wahl landet in der Adresse, damit sie ein Neuladen und ein Weitergeben ueberlebt.
+    window.history.replaceState(null, "", window.location.pathname + "?lang=" + select.value);
+  });
+
+  render(pickLang());
+})();
+</script>
+</body>
+</html>
