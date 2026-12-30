@@ -46,6 +46,7 @@ private val COMPONENTS = listOf(
     "ML Kit Text Recognition" to "Google · ML Kit Terms of Service",
 )
 
+const val PRIVACY_URL = "https://nicedevelopments.github.io/sheet2tab/"
 const val SOURCE_URL = "https://github.com/NiceDevelopments/sheet2tab"
 
 @Composable

@@ -222,6 +222,8 @@ internal fun SettingsDialog(
         SettingLink(stringResource(R.string.pro_title)) { onClose(); pro.open() }
         if (canBackup) SettingLink(stringResource(R.string.backup), onClick = onBackup)
         onRestore?.let { SettingLink(stringResource(R.string.restore), onClick = it) }
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        SettingLink(stringResource(R.string.privacy_policy)) { runCatching { uri.openUri(PRIVACY_URL) } }
         onLicenses?.let { SettingLink(stringResource(R.string.licenses), onClick = it) }
         // Nur Testfassung: die App ohne Premium ansehen
         if (BuildConfig.DEBUG) OnOffRow(stringResource(R.string.simulate_pro), pro.isPro.value) { pro.simulate(it) }
