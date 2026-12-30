@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+/app/build/
+local.properties
+.idea/
+*.iml
+tools/_download/
+tools/_homr/
+keystore.properties
+*.jks
+private/
+__pycache__/
+firebase-debug.log
+app/src/test/resources/notescan/
+capture/

@@ -1,0 +1,118 @@
+package com.nicedevelopments.vomblatt.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.nicedevelopments.vomblatt.R
+
+/**
+ * Porzellangrau mit einem Hauch Blau, Lacktiefschwarz, genau eine Signalfarbe: das Blau des App-Symbols (#1280A8, Entwickler 30.12.2026;
+ * das Grün davor war ihm zu schlecht lesbar). Weiß steht darauf mit 4,5 : 1; kleine farbige Schrift nimmt den dunkleren Ton aus
+ * Entwickler-Zeichnung ([Ink.accentText], #0E6787). Im Dunkeln ist die Farbe eine Spur heller, damit klingende Noten auf Schwarz zu sehen sind.
+ * Die Signalfarbe bedeutet immer „das klingt gerade“ oder „das ist die Hauptaktion“ – sonst nirgends.
+ */
+@Immutable
+data class Ink(
+    val bg: Color,
+    val surface: Color,
+    val raised: Color,
+    val ink: Color,
+    val ink2: Color,
+    val ink3: Color,
+    val line: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    /** Hervorgehobene Schrift. */
+    val accentText: Color,
+    val leftHand: Color,
+    val warn: Color,
+    val paper: Color,
+    val dark: Boolean,
+)
+
+val LightInk = Ink(
+    bg = Color(0xFFF1F3F5), surface = Color(0xFFFFFFFF), raised = Color(0xFFE4E9EC),
+    ink = Color(0xFF16181D), ink2 = Color(0xFF5D6370), ink3 = Color(0xFF737985), line = Color(0xFFD6DDE1),
+    accent = Color(0xFF1280A8), onAccent = Color(0xFFFFFFFF), accentSoft = Color(0xFFD5EAF2), accentText = Color(0xFF0E6787),
+    leftHand = Color(0xFF5FA3BD), warn = Color(0xFFC2410C), paper = Color(0xFFFFFFFF), dark = false,
+)
+
+val DarkInk = Ink(
+    bg = Color(0xFF0E1014), surface = Color(0xFF171A20), raised = Color(0xFF21252D),
+    ink = Color(0xFFECEEF2), ink2 = Color(0xFF9AA0AC), ink3 = Color(0xFF848A97), line = Color(0xFF2A2E36),
+    accent = Color(0xFF1A88B2), onAccent = Color(0xFFFFFFFF), accentSoft = Color(0xFF12303C), accentText = Color(0xFF6CC6E8),
+    leftHand = Color(0xFF2A6F8A), warn = Color(0xFFFB923C), paper = Color(0xFF171A20), dark = true,
+)
+
+val LocalInk = staticCompositionLocalOf { LightInk }
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun instrument(weight: Int, width: Float) = Font(
+    R.font.instrument_sans,
+    weight = FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width)),
+)
+
+val Instrument = FontFamily(
+    instrument(400, 100f), instrument(500, 100f), instrument(600, 100f),
+)
+val InstrumentCondensed = FontFamily(instrument(620, 78f))
+
+object Type {
+    /** Große, schmale Überschrift – die einzige laute Typostufe. */
+    val display = TextStyle(fontFamily = InstrumentCondensed, fontWeight = FontWeight(620), fontSize = 40.sp, lineHeight = 42.sp, letterSpacing = (-0.6).sp)
+    val title = TextStyle(fontFamily = InstrumentCondensed, fontWeight = FontWeight(620), fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.3).sp)
+    val item = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(600), fontSize = 17.sp, lineHeight = 22.sp)
+    val body = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(400), fontSize = 15.sp, lineHeight = 21.sp)
+    val label = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(500), fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp)
+    val small = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(500), fontSize = 12.sp, lineHeight = 15.sp, letterSpacing = 0.2.sp)
+    val button = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(600), fontSize = 16.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
+    /** Tempo und Taktzahlen: Ziffern gleich breit, damit nichts springt. */
+    val number = TextStyle(fontFamily = InstrumentCondensed, fontWeight = FontWeight(620), fontSize = 22.sp, fontFeatureSettings = "tnum")
+}
+
+/** Für feste, knappe Plätze (Knopfbeschriftungen, Spaltenköpfe): Die Systemschrift wirkt nur bis zum [max]-Fachen, sonst wäre der Text abgeschnitten. */
+@Composable
+fun TextStyle.capped(max: Float = 1.15f): TextStyle {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return if (scale <= max) this else copy(fontSize = fontSize * (max / scale), lineHeight = lineHeight * (max / scale))
+}
+
+/** Standard ist schwarz auf weiß; die dunkle Fassung nur, wenn man sie im Menü wählt. */
+@Composable
+fun VomBlattTheme(dark: Boolean = false, content: @Composable () -> Unit) {
+    val ink = if (dark) DarkInk else LightInk
+    val scheme = if (dark) darkColorScheme(
+        primary = ink.accentText, onPrimary = ink.surface, background = ink.bg, surface = ink.surface,
+        onBackground = ink.ink, onSurface = ink.ink, surfaceVariant = ink.raised, outline = ink.line,
+        // Menüs und Dialoge: sonst Googles Lila-Töne
+        onSurfaceVariant = ink.ink2, outlineVariant = ink.line, surfaceTint = ink.surface, error = ink.warn,
+        surfaceContainerLowest = ink.surface, surfaceContainerLow = ink.surface, surfaceContainer = ink.surface,
+        surfaceContainerHigh = ink.surface, surfaceContainerHighest = ink.raised, surfaceBright = ink.surface, surfaceDim = ink.bg,
+        secondaryContainer = ink.accentSoft, onSecondaryContainer = ink.ink, primaryContainer = ink.accentSoft, onPrimaryContainer = ink.ink,
+    ) else lightColorScheme(
+        primary = ink.accentText, onPrimary = ink.surface, background = ink.bg, surface = ink.surface,
+        onBackground = ink.ink, onSurface = ink.ink, surfaceVariant = ink.raised, outline = ink.line,
+        // Menüs und Dialoge: sonst Googles Lila-Töne
+        onSurfaceVariant = ink.ink2, outlineVariant = ink.line, surfaceTint = ink.surface, error = ink.warn,
+        surfaceContainerLowest = ink.surface, surfaceContainerLow = ink.surface, surfaceContainer = ink.surface,
+        surfaceContainerHigh = ink.surface, surfaceContainerHighest = ink.raised, surfaceBright = ink.surface, surfaceDim = ink.bg,
+        secondaryContainer = ink.accentSoft, onSecondaryContainer = ink.ink, primaryContainer = ink.accentSoft, onPrimaryContainer = ink.ink,
+    )
+    CompositionLocalProvider(LocalInk provides ink) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
