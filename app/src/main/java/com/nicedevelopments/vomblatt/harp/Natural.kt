@@ -133,7 +133,7 @@ data class Natural(
                     between.forEachIndexed { k, hole -> extras.add(Extra(natural[hole - 1] + shift, (if (before.grip.way!!.draws != w.draws) -8f else -4f) + (if (strong) 1f else 0f) + 3f * (k + 1) / between.size, k * pass - lead, pass + PASS_OVER)) }
                 }
                 // Zungenschlag: drei tiefere Löcher, bevor die Zunge zumacht
-                if (n.slap && strong && single && from == null && s.stressed && w.hole >= 4 && w.depth == 0 && !w.over && dice(s.start, 3) < .6) {
+                if (n.slap && strong && single && from == null && s.stressed && w.hole >= 4 && w.depth == 0 && !w.over && steps.getOrNull(i - 1)?.grip?.way?.over != true && steps.getOrNull(i + 1)?.grip?.way?.over != true && dice(s.start, 3) < .6) {
                     lead = 24
                     for (hole in w.hole - 3 until w.hole) extras.add(Extra(natural[hole - 1] + shift, -9f, -24, 30))
                 }

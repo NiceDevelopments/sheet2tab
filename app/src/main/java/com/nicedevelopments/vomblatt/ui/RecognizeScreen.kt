@@ -150,7 +150,7 @@ fun RecognizeScreen(photo: File, progress: Progress?, overlay: Overlay?, error: 
             IconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), onBack)
         }
         Box(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(18.dp)).background(ink.surface),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).lifted(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(ink.surface),
             contentAlignment = Alignment.Center,
         ) {
             val b = bmp

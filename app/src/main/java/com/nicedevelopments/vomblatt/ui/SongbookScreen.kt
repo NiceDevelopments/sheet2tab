@@ -94,7 +94,7 @@ private fun areaName(area: String): Int = when (area) {
 internal fun SongbookCard(count: Int, onClick: () -> Unit) {
     val ink = LocalInk.current
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(RoundedCornerShape(18.dp)).background(ink.surface)
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).lifted(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(ink.surface)
             .clickable(role = Role.Button, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -181,7 +181,7 @@ private fun SongList(songs: List<Song>, list: LazyListState, locked: Boolean, mo
 private fun SongRow(s: Song, onOpen: (Song) -> Unit) {
     val ink = LocalInk.current
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(ink.surface)
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).lifted(RoundedCornerShape(14.dp), 2.dp).clip(RoundedCornerShape(14.dp)).background(ink.surface)
                     .clickable(role = Role.Button) { onOpen(s) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

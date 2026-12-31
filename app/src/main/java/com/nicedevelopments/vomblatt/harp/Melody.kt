@@ -32,6 +32,8 @@ class Melody(
     val notes: List<MelodyNote>, val staff: Int, val tonic: Int, val mode: Mode, val fifths: Int,
     /** Akkorde, in denen ein Melodieton nur per Haltebogen weiterklingt. */
     val held: Set<Long> = emptySet(),
+    /** Töne in gespielter Reihenfolge mit Wiederholungen: Nummer, Beginn und Ende in Sekunden im notierten Tempo. Ob ein Griffwechsel zu schaffen ist, hängt daran. */
+    val played: List<Triple<Int, Double, Double>> = emptyList(),
 ) {
     /** Gibt es Stellen mit mehreren Tönen zugleich? */
     val hasChords: Boolean get() = notes.any { it.chord.size > 1 }
@@ -61,6 +63,14 @@ class Melody(
                 if (Math.floorMod(n.midi, 12) in classes) n.chord = (n.midi - 12..n.midi).filter { Math.floorMod(it, 12) in classes }
             }
             return true
+        }
+
+        private fun played(score: Score, line: List<MelodyNote>): List<Triple<Int, Double, Double>> {
+            val by = line.indices.groupBy { line[it].measure }; val beat = 60.0 / score.tempo.coerceAtLeast(1); var at = 0.0
+            return com.nicedevelopments.vomblatt.model.Performance.order(score).flatMap { m ->
+                val start = at; at += score.measures[m].length.toDouble() / TPQ
+                by[m].orEmpty().map { i -> val on = start + line[i].tick.toDouble() / TPQ; Triple(i, on * beat, (on + line[i].length) * beat) }
+            }
         }
 
         /** [known]: bekanntes Tongeschlecht (Liederbuch); sonst entscheidet der Schlusston. [harmony]: Mehrklänge aus den Akkorden des Lieds. */
@@ -107,7 +117,7 @@ class Melody(
             val ended = last != null && (last.length >= 1 || starts.last() / TPQ.toDouble() - last.on - last.length >= .45)
             val mode = known ?: Mode.entries.firstOrNull { ended && it.interval == Math.floorMod(last!!.midi - major, 12) }
                 ?: majorOrMinor(events { true }.map { it.first }, major)
-            return Melody(line, staff, (major + mode.interval) % 12, mode, fifths, line.flatMap { goesOn[it].orEmpty() }.toSet()).also { it.harmonized = added }
+            return Melody(line, staff, (major + mode.interval) % 12, mode, fifths, line.flatMap { goesOn[it].orEmpty() }.toSet(), played(score, line)).also { it.harmonized = added }
         }
 
         private fun median(v: List<Double>): Double { val s = v.sorted(); return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2 }

@@ -91,6 +91,29 @@ class SongbookTest {
         }
     }
 
+    /** Zwischen Zungenblock und Overblow bleibt genug Zeit, in jeder Position und auch über Wiederholungen hinweg. */
+    @Test
+    fun noTongueBlockNextToAnOverblow() {
+        var before = 0; val places = ArrayList<String>(); val bad = ArrayList<String>()
+        for (s in songs) {
+            val sc = score(s); val melody = Melody.of(sc, Mode.valueOf(s.mode), harmony = true); val options = HarpPlan.options(melody, true)
+            val order = Performance.build(sc).timeline
+            for (position in listOf(s.position) + options.map { it.position }) {
+                val plan = HarpPlan(melody, options, position, HarpPrefs(), if (position == s.position) s.octave else 0); val by = melody.notes.indices.groupBy { melody.notes[it].measure }
+                val raw = com.nicedevelopments.vomblatt.harp.Harp.grips(melody.notes.map { it.midi to it.length }, melody.notes.map { if (it.stressed) it.chord else emptyList() }, plan.rating, true, 3, melody.harmonized)
+                val lost = raw.indices.filter { raw[it].blocked > 0 && plan.grips[it].blocked == 0 && raw.indices.any { j -> kotlin.math.abs(j - it) < 8 && raw[j].way?.over == true } }
+                if (position == s.position && lost.isNotEmpty()) { before += lost.size; places += "${s.title}: ${lost.size}" }
+                // in gespielter Reihenfolge nachmessen
+                var at = 0.0; val seq = ArrayList<Triple<Double, Double, Int>>()
+                for (pm in order) { for (i in by[pm.measureIndex].orEmpty()) { val on = at + melody.notes[i].tick.toDouble() / com.nicedevelopments.vomblatt.model.TPQ; seq.add(Triple(on, on + melody.notes[i].length, i)) }; at += pm.notatedLength.toDouble() / com.nicedevelopments.vomblatt.model.TPQ }
+                val overs = seq.filter { plan.grips[it.third].way?.over == true }
+                for (b in seq) if (plan.grips[b.third].blocked > 0) for (o in overs) if (maxOf(o.first - b.second, b.first - o.second) * 60 / sc.tempo < HarpPlan.SWITCH - 1e-6) bad += "${s.id} P${plan.rating.position} Takt ${melody.notes[b.third].measure + 1}"
+            }
+        }
+        println("Zungenblocks weniger: $before in ${places.size} Liedern: $places"); println("noch zu dicht: ${bad.distinct()}")
+        assertTrue("$bad", bad.isEmpty())
+    }
+
     @Test
     fun freeSongsComeFirst() {
         val l = Songbook.freeFirst(songs, true); val n = songs.count { it.hear == null }

@@ -22,8 +22,8 @@ android {
         applicationId = "com.nicedevelopments.sheettotabs"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "0.3"
+        versionCode = 38
+        versionName = "0.3.1"
 
         // Python (Chaquopy) und ONNX Runtime gibt es nativ nur für diese Architekturen:
         // arm64 für echte Handys, x86_64 für den Emulator.

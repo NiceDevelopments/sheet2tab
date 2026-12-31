@@ -40,7 +40,10 @@ class HarpPlan(
     ).let { all ->
         // im selben Loch gezogen (-3'' → -3): Der Zug braucht den einzelnen Ton
         fun pulls(a: Int, b: Int): Boolean { val x = all.getOrNull(a)?.way ?: return false; val y = all.getOrNull(b)?.way ?: return false; return x.hole == y.hole && x.draws == y.draws && x.midi != y.midi }
-        all.mapIndexed { i, g -> if (g.holes.size > 1 && (pulls(i - 1, i) || pulls(i, i + 1))) Grip(g.way, listOf(g.way!!.hole)) else g }
+        // Zungenblock dicht an einem Overblow oder Overdraw: so schnell stellt niemand den Mund um – dann nur der Melodieton
+        val overs = melody.played.filter { all[it.first].way?.over == true }
+        val hurried = if (overs.isEmpty()) emptySet() else melody.played.filter { (i, on, off) -> all[i].blocked > 0 && overs.any { o -> maxOf(o.second - off, on - o.third) < SWITCH } }.map { it.first }.toSet()
+        all.mapIndexed { i, g -> if (g.holes.size > 1 && (pulls(i - 1, i) || pulls(i, i + 1) || i in hurried)) Grip(g.way, listOf(g.way!!.hole)) else g }
     }
     /** Tonart der Harp als Tonklasse (0 = C). */
     val harpKey: Int = prefs.own ?: Math.floorMod(melody.tonic - Harp.root(rating.position), 12)
@@ -78,6 +81,8 @@ class HarpPlan(
     companion object {
         /** Kurze Pause vor jedem neuen Ton. */
         const val GAP = TPQ / 24
+        /** So viele Sekunden braucht der Mund zwischen Zungenblock und Overblow mindestens. */
+        const val SWITCH = 1.0
 
         fun options(melody: Melody, expressive: Boolean, improvise: Boolean = false): List<Rating> =
             Harp.options(melody.notes.map { it.midi to it.length }, melody.tonic, expressive, melody.mode.minorLike, improvise)

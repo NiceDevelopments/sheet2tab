@@ -694,6 +694,7 @@ fun PieceScreen(
         if (!(landscape && selected != null)) Column(
             Modifier
                 .fillMaxWidth()
+                .sheetShadow(26.dp)
                 .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                 .background(ink.surface)
                 .navigationBarsPadding()
@@ -819,7 +820,7 @@ fun PieceScreen(
 private fun PreviewHint(onClick: () -> Unit) {
     val ink = LocalInk.current
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 14.dp).clip(RoundedCornerShape(24.dp)).background(ink.accent)
+        Modifier.padding(horizontal = 16.dp, vertical = 14.dp).lifted(RoundedCornerShape(24.dp), 6.dp).clip(RoundedCornerShape(24.dp)).background(ink.accent)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -863,7 +864,7 @@ private fun ViewTabs(photo: Boolean, view: Int, tight: Boolean, onView: (Int) ->
 private fun PlayButton(playing: Boolean, ready: Boolean, onClick: () -> Unit) {
     val ink = LocalInk.current
     Box(
-        Modifier.size(64.dp).clip(CircleShape).background(if (ready) ink.accent else ink.raised).clickable(enabled = ready, onClick = onClick),
+        Modifier.size(64.dp).then(if (ready) Modifier.lifted(CircleShape, 2.dp) else Modifier).clip(CircleShape).background(if (ready) ink.accent else ink.raised).clickable(enabled = ready, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         // die Töne werden noch geladen
