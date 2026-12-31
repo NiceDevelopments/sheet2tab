@@ -65,7 +65,7 @@ class HarpTest {
         fun t(tab: String, s: Signs, vararg holes: Int) = w.getValue(tab).let { Grip(it, if (holes.isEmpty()) listOf(it.hole) else holes.toList()).text(s) }
         assertEquals(listOf("4", "-4", "-3''", "8'", "+6", "-7*"), listOf("4", "-4", "-3''", "8'", "6o", "-7o").map { t(it, Signs.MINUS) })
         assertEquals(listOf("+4", "4", "3''", "+8'", "+6*", "7*"), listOf("4", "-4", "-3''", "8'", "6o", "-7o").map { t(it, Signs.PLUS) })
-        assertEquals("-4,5", t("-5", Signs.MINUS, 4, 5)); assertEquals("+1_4", t("4", Signs.PLUS, 1, 4))
+        assertEquals("-45", t("-5", Signs.MINUS, 4, 5)); assertEquals("-9,10", t("-10", Signs.MINUS, 9, 10)); assertEquals(1..2, Grip.joined("-45")); assertEquals(null, Grip.joined("-10''")); assertEquals(2..2, Grip.joined("+1_4")); assertEquals("+1_4", t("4", Signs.PLUS, 1, 4))
     }
 
     /** „Memories“ (Entwickler-erstes Foto): Umfang a–g¹ lag in der 2. Position auf den Löchern 6–9 und war viel zu schrill. */
@@ -183,5 +183,16 @@ class HarpTest {
         var row = IntArray(b.size + 1)
         for (x in a) { val n = IntArray(b.size + 1); for (j in b.indices) n[j + 1] = if (x == b[j]) row[j] + 1 else maxOf(row[j + 1], n[j]); row = n }
         return row.last()
+    }
+}
+
+class TopBendTest {
+    /** Halbton-Bending auf Loch 10 kostet Punkte, aber weniger als ein Overdraw. */
+    @Test
+    fun halfStepOnHoleTenIsHardButNotTheWorst() {
+        fun ease(top: Int) = com.nicedevelopments.vomblatt.harp.Harp.rate(listOf(84, 86, 88, 91, 88, 86, 84, 88, 91, 88, 86, top).map { it to 1.0 }, 0, 1, 0, true).let { it.ease to it.path.last()!!.tab }
+        val (open, a) = ease(96); val (bend, b) = ease(95); val (over, c) = ease(97)
+        assertEquals(listOf("10", "10'"), listOf(a, b)); org.junit.Assert.assertTrue(c, c.startsWith("-10") && c.endsWith("o"))
+        org.junit.Assert.assertTrue("$open $bend $over", bend < open - 3 && over < bend)
     }
 }

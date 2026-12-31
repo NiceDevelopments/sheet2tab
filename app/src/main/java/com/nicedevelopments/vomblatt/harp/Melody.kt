@@ -1,5 +1,6 @@
 package com.nicedevelopments.vomblatt.harp
 
+import com.nicedevelopments.vomblatt.model.Accompaniment
 import com.nicedevelopments.vomblatt.model.Head
 import com.nicedevelopments.vomblatt.model.Score
 import com.nicedevelopments.vomblatt.model.TPQ
@@ -34,14 +35,36 @@ class Melody(
 ) {
     /** Gibt es Stellen mit mehreren Tönen zugleich? */
     val hasChords: Boolean get() = notes.any { it.chord.size > 1 }
+    /** Die Mehrklänge stammen aus den Akkorden, nicht aus den Noten: Die Melodie bleibt dann auf ihren Löchern. */
+    var harmonized = false; private set
 
     companion object {
         private const val SKIP = .592; private const val SKIP_LONG = .979; private const val SKIP_BEAT = .35
         private const val LOWER = 1.593; private const val LOWER_STEP = .12; private const val LEAP = .29; private const val REGISTER = .178
         private const val VOICE2 = 2.0; private const val CHORD = 1.835; private const val ALONE = 1.5
 
-        /** [known]: bekanntes Tongeschlecht (Liederbuch); sonst entscheidet der Schlusston. */
-        fun of(full: Score, known: Mode? = null): Melody {
+        /** Kürzere Töne (Sekunden) bleiben einzeln, wenn der Mehrklang aus den Akkorden kommt. */
+        private const val TOO_SHORT = .35
+
+        /**
+         * Einstimmige Lieder: Unter den Melodieton kommen die Töne des Akkords, der dort gilt (gedruckt oder gefunden, wie bei der Begleitung) –
+         * nur wenn er selbst dazugehört. Sonst gab es Mehrklänge fast nirgends (0 von 110 Liedern).
+         */
+        private fun harmonize(score: Score, line: List<MelodyNote>): Boolean {
+            if (line.any { it.chord.size > 1 }) return false
+            val german = score.chordSymbols.any { it.text.startsWith("H") || "/H" in it.text }
+            val chords = (if (Accompaniment.printed(score)) score.chordSymbols else score.foundChords).map { Triple(it.measure, it.tick, Accompaniment.parse(it.text, german)) }.sortedWith(compareBy({ it.first }, { it.second }))
+            for (n in line) {
+                if (n.length * 60 / score.tempo.coerceAtLeast(1) < TOO_SHORT) continue
+                val h = chords.lastOrNull { it.first < n.measure || it.first == n.measure && it.second <= n.tick }?.third ?: continue
+                val classes = h.tones.map { (h.root + it) % 12 }.toSet()
+                if (Math.floorMod(n.midi, 12) in classes) n.chord = (n.midi - 12..n.midi).filter { Math.floorMod(it, 12) in classes }
+            }
+            return true
+        }
+
+        /** [known]: bekanntes Tongeschlecht (Liederbuch); sonst entscheidet der Schlusston. [harmony]: Mehrklänge aus den Akkorden des Lieds. */
+        fun of(full: Score, known: Mode? = null, harmony: Boolean = false): Melody {
             val score = full.pitched // Trommeln haben keine Tonhöhe
             // Takte, deren Notenwerte nicht aufgehen, dürfen den nächsten Takt nicht überlappen – sonst gerät die Folge durcheinander
             val starts = IntArray(score.measures.size + 1)
@@ -76,6 +99,7 @@ class Melody(
                 n.chord = free.filter { it.on == n.on }.map { it.midi }.distinct().sorted()
                 n.stressed = stressed(score, n)
             }
+            val added = harmony && harmonize(full, line)
             val fifths = score.measures.firstOrNull()?.fifths ?: 0
             val major = Math.floorMod(fifths * 7, 12)
             // Schlusston = Grundton, wenn er zu einem üblichen Modus passt und das Blatt nicht mittendrin aufhört
@@ -83,7 +107,7 @@ class Melody(
             val ended = last != null && (last.length >= 1 || starts.last() / TPQ.toDouble() - last.on - last.length >= .45)
             val mode = known ?: Mode.entries.firstOrNull { ended && it.interval == Math.floorMod(last!!.midi - major, 12) }
                 ?: majorOrMinor(events { true }.map { it.first }, major)
-            return Melody(line, staff, (major + mode.interval) % 12, mode, fifths, line.flatMap { goesOn[it].orEmpty() }.toSet())
+            return Melody(line, staff, (major + mode.interval) % 12, mode, fifths, line.flatMap { goesOn[it].orEmpty() }.toSet()).also { it.harmonized = added }
         }
 
         private fun median(v: List<Double>): Double { val s = v.sorted(); return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2 }

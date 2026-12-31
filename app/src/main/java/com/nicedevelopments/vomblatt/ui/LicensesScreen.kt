@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.nicedevelopments.vomblatt.ui.theme.LocalInk
 import com.nicedevelopments.vomblatt.ui.theme.Type
 import com.nicedevelopments.vomblatt.R
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 
 private val CREDITS = listOf(
     R.string.lic_harp_title to R.string.lic_harp,

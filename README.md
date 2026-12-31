@@ -2,7 +2,7 @@
 
 Take a photo of printed sheet music, get tabs for the diatonic harmonica and hear them played.
 
-![Sheet2Tab: from sheet music to harmonica tabs](store/out/en/feature.png)
+![Sheet2Tab: from sheet music to harmonica tabs](store/out/en-US/feature.png)
 
 The notes are recognized on the phone itself. Your sheet music is not uploaded, and you don't need an account.
 

@@ -30,7 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import com.nicedevelopments.vomblatt.ui.stringResource
 import androidx.compose.ui.unit.dp
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
@@ -54,8 +54,8 @@ const val PRO_PRODUCT_ID = "sheettotabs_premium"
 
 /**
  * „Premium“: einmaliger Kauf über Google Play, aus NoteScan übernommen. Kostenlos bleiben Fotografieren (eine Seite), Tabs, Abspielen
- * mit der Mundharmonika, Tempo, Schleife, Metronom und Transponieren; Premium sind mehrere Seiten/PDF, andere Instrumente,
- * Begleitung, Tempotrainer und Export.
+ * mit der Mundharmonika, Tempo, Schleife, Metronom, Transponieren und 25 Lieder; Premium sind alle Lieder (sonst Hörprobe), Begleitung bei
+ * eigenen Stücken (die ersten [BANDS] frei), Tempotrainer ([CLIMBS]-mal frei), andere Instrumente, mehrere Seiten/PDF und Export.
  *
  * Der zuletzt von Play gemeldete Stand liegt in den App-Einstellungen („pro“), damit Premium auch ohne Verbindung zum Play Store gilt.
  * Testfassung: Dort gibt es keinen Kauf. Ein Schalter in den Einstellungen ([simulate]) zeigt die App mit und ohne Premium,
@@ -67,10 +67,24 @@ class ProBilling(context: Context) {
 
     val isPro = mutableStateOf(if (BuildConfig.DEBUG) prefs.getBoolean("simulatePro", true) else prefs.getBoolean("pro", false))
     val price = mutableStateOf<String?>(null)
+
+    /** So oft hat man den Tempotrainer ohne Premium schon laufen lassen. */
+    val climbs = androidx.compose.runtime.mutableIntStateOf(prefs.getInt("climbTries", 0))
+    fun countClimb() { climbs.intValue++; prefs.edit().putInt("climbTries", climbs.intValue).apply() }
+    /** Eigene Stücke, die ohne Premium eine Begleitung haben; ein vergebener Platz bleibt vergeben. */
+    val bands = mutableStateOf(prefs.getStringSet("bandPieces", null).orEmpty().toSet())
+    fun bandFree(piece: String) = piece in bands.value || bands.value.size < BANDS
+    fun takeBand(piece: String) { bands.value += piece; prefs.edit().putStringSet("bandPieces", bands.value).apply() }
+
     /** Pro-Seite sichtbar (von [require] geöffnet). */
     val sheet = mutableStateOf(false)
     /** Kurze Rückmeldung auf der Pro-Seite, z. B. „nur über Google Play“. */
     val message = mutableStateOf<Int?>(null)
+
+    /** Was man tun wollte, als sich die Premium-Seite öffnete; geht nach dem Kauf weiter. */
+    private var wanted: (() -> Unit)? = null
+    /** Was auch ohne Premium geht (Beschriftung, Aktion), steht auf der Seite unter dem Kaufknopf. */
+    val instead = mutableStateOf<Pair<Int, () -> Unit>?>(null)
 
     private var details: ProductDetails? = null
 
@@ -90,23 +104,35 @@ class ProBilling(context: Context) {
         .enableAutoServiceReconnection()
         .build()
 
-    fun start() {
-        if (client.isReady) { refresh(); return }
+    /** Mit Play abgleichen – auch bei jedem Öffnen der App: neues Handy, Erstattung, abgeschlossene Zahlung. [report]: Ergebnis auf der Premium-Seite sagen. */
+    fun start(report: Boolean = false) {
+        if (client.isReady) { refresh(report); return }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) refresh()
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) refresh(report)
+                else if (report) message.value = R.string.pro_unavailable
             }
             override fun onBillingServiceDisconnected() = Unit
         })
     }
 
-    /** Führt [action] aus, wenn Pro freigeschaltet ist – sonst öffnet sich die Pro-Seite. */
-    fun require(action: () -> Unit) {
-        if (isPro.value) action() else { message.value = null; sheet.value = true; start() }
+    /** Führt [action] aus, wenn Pro freigeschaltet ist – sonst öffnet sich die Pro-Seite, und nach dem Kauf geht es mit [action] weiter. */
+    fun require(instead: Pair<Int, () -> Unit>? = null, action: () -> Unit) {
+        if (isPro.value) action() else { open(); wanted = action; this.instead.value = instead }
     }
 
     /** Premium-Seite zeigen, auch wenn schon gekauft. */
-    fun open() { message.value = null; sheet.value = true; start() }
+    fun open() { forget(); message.value = null; sheet.value = true; start() }
+
+    /** Premium-Seite schließen; ist inzwischen gekauft, folgt, was man eigentlich wollte. */
+    fun close() {
+        val next = wanted.takeIf { isPro.value }
+        forget(); sheet.value = false
+        next?.invoke()
+    }
+
+    /** Die vorgemerkte Aktion gehört zu einem Bildschirm, den es nicht mehr gibt. */
+    fun forget() { wanted = null; instead.value = null }
 
     fun buy(activity: Activity) {
         // Testfassung (z. B. über Firebase verteilt) kann nicht bei Play kaufen: der Knopf schaltet Premium frei.
@@ -126,12 +152,14 @@ class ProBilling(context: Context) {
 
     fun restore() {
         if (BuildConfig.DEBUG) { message.value = R.string.pro_none_found; return }
-        if (!client.isReady) { message.value = R.string.pro_unavailable; start(); return }
-        refreshPurchases(reportNone = true)
+        message.value = null
+        start(report = true)
     }
 
-    private fun refresh() {
-        refreshPurchases()
+    companion object { const val CLIMBS = 3; const val BANDS = 3 }
+
+    private fun refresh(report: Boolean) {
+        refreshPurchases(report)
         val query = QueryProductDetailsParams.newBuilder().setProductList(listOf(
             QueryProductDetailsParams.Product.newBuilder().setProductId(PRO_PRODUCT_ID).setProductType(BillingClient.ProductType.INAPP).build()
         )).build()
@@ -143,12 +171,12 @@ class ProBilling(context: Context) {
         }
     }
 
-    private fun refreshPurchases(reportNone: Boolean = false) {
+    private fun refreshPurchases(report: Boolean = false) {
         client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 handle(purchases)
-                if (reportNone && !isPro.value) message.value = R.string.pro_none_found
-            }
+                if (report && !isPro.value && message.value == null) message.value = R.string.pro_none_found
+            } else if (report) message.value = R.string.pro_unavailable
         }
     }
 
@@ -156,14 +184,23 @@ class ProBilling(context: Context) {
         if (BuildConfig.DEBUG) return // dort gilt der Schalter
         val owned = purchases.filter { PRO_PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
         // Unbestätigte Käufe erstattet Google nach drei Tagen zurück.
-        for (p in owned.filterNot { it.isAcknowledged }) {
-            client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { }
-        }
+        for (p in owned.filterNot { it.isAcknowledged }) acknowledge(p.purchaseToken)
         val has = owned.isNotEmpty()
         val was = isPro.value
         isPro.value = has
         prefs.edit().putBoolean("pro", owned.isNotEmpty()).apply()
-        if (has && !was && sheet.value) message.value = R.string.pro_thanks
+        if (!sheet.value) return
+        if (has && !was) message.value = R.string.pro_thanks
+        else if (!has && purchases.any { PRO_PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PENDING }) message.value = R.string.pro_pending
+    }
+
+    /** Kauf bestätigen; klappt es nicht, noch dreimal mit wachsendem Abstand, danach beim nächsten Öffnen der App. */
+    private fun acknowledge(token: String, attempt: Int = 0) {
+        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()) { result ->
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) return@acknowledgePurchase
+            android.util.Log.w("VomBlatt", "Kauf bestätigen: ${result.responseCode}, Versuch ${attempt + 1}")
+            if (attempt < 3) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ acknowledge(token, attempt + 1) }, 3000L shl (2 * attempt))
+        }
     }
 }
 
@@ -179,7 +216,7 @@ fun ProSheet(pro: ProBilling, activity: Activity) {
     val unlocked = pro.isPro.value
     // eigener Aufbau statt AlertDialog: die Liste rollt, Kaufknopf und „Nicht jetzt“ bleiben immer sichtbar
     // (Querformat, große Schrift)
-    Dialog(onDismissRequest = { pro.sheet.value = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { pro.close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(horizontal = 20.dp, vertical = 12.dp).widthIn(max = 480.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp)).background(ink.surface).padding(horizontal = 24.dp).padding(top = 22.dp, bottom = 8.dp),
@@ -189,7 +226,7 @@ fun ProSheet(pro: ProBilling, activity: Activity) {
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.pro_lead), style = Type.body, color = ink.ink2)
                 Spacer(Modifier.height(12.dp))
-                for (f in listOf(R.string.pro_f_sound, R.string.pro_f_band, R.string.pro_f_climb, R.string.pro_f_pages, R.string.pro_f_export)) {
+                for (f in listOf(R.string.pro_f_songs, R.string.pro_f_band, R.string.pro_f_climb, R.string.pro_f_sound, R.string.pro_f_pages, R.string.pro_f_export)) {
                     Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Check, null, tint = ink.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
@@ -199,7 +236,7 @@ fun ProSheet(pro: ProBilling, activity: Activity) {
             }
             pro.message.value?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(it), style = Type.label, color = if (it == R.string.pro_thanks) ink.accentText else ink.warn)
+                Text(stringResource(it), style = Type.label, color = if (it == R.string.pro_thanks || it == R.string.pro_pending) ink.accentText else ink.warn)
             }
             if (!unlocked) {
                 Spacer(Modifier.height(14.dp))
@@ -207,11 +244,15 @@ fun ProSheet(pro: ProBilling, activity: Activity) {
                     pro.price.value?.let { stringResource(R.string.pro_buy, it) } ?: stringResource(R.string.pro_buy_noprice),
                     null, { pro.buy(activity) }, Modifier.fillMaxWidth(),
                 )
+                pro.instead.value?.let { (label, action) ->
+                    Spacer(Modifier.height(8.dp))
+                    com.nicedevelopments.vomblatt.ui.SecondaryButton(stringResource(label), null, { pro.forget(); pro.close(); action() }, Modifier.fillMaxWidth())
+                }
             }
             Spacer(Modifier.height(4.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (!unlocked) TextButton({ pro.restore() }) { Text(stringResource(R.string.pro_restore)) }
-                TextButton({ pro.sheet.value = false }) { Text(stringResource(if (unlocked) R.string.done else R.string.pro_later)) }
+                TextButton({ pro.close() }) { Text(stringResource(if (unlocked) R.string.done else R.string.pro_later)) }
             }
         }
     }

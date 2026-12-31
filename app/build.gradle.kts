@@ -22,8 +22,8 @@ android {
         applicationId = "com.nicedevelopments.sheettotabs"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.1"
+        versionCode = 37
+        versionName = "0.3"
 
         // Python (Chaquopy) und ONNX Runtime gibt es nativ nur für diese Architekturen:
         // arm64 für echte Handys, x86_64 für den Emulator.
@@ -50,6 +50,9 @@ android {
     // Modelle: im Bundle als Asset-Pack „models“ (siehe models/build.gradle.kts), in Debug-APKs direkt
     assetPacks += listOf(":models")
     sourceSets.getByName("debug").assets.srcDir("../models/src/main/assets")
+
+    // Alle Sprachen auf jedes Handy: Sonst liefert Google Play nur die des Systems, und die Sprachwahl in der App liefe vor Android 13 ins Leere
+    bundle { language { enableSplit = false } }
 
     buildTypes {
         release {
@@ -80,7 +83,10 @@ android {
         // Muss zu res/xml/locales_config.xml und den res/values-<sprache>-Ordnern passen –
         // was hier fehlt, wirft AGP aus dem Bundle, und Google Play meldet die Sprache nicht.
         // Indonesisch heißt in Android-Ordnern noch „in“ (values-in), in locales_config dagegen „id“.
-        localeFilters += listOf("de", "en")
+        localeFilters += listOf(
+            "de", "en", "fr", "es", "it", "sv", "ru", "ar", "zh",
+            "ja", "ko", "hi", "pl", "cs", "nb", "fi", "da", "in", "th", "pt", "nl",
+        )
     }
 
     // Der Notensatz legt android.graphics.RectF an – in den Tests am PC zählt nur x/y

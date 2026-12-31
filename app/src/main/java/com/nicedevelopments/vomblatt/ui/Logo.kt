@@ -11,7 +11,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +36,7 @@ fun AppLogo(maxWidth: Dp, modifier: Modifier = Modifier) {
         scale(s, s, pivot = Offset.Zero) {
             translate(-LogoPaths.LEFT, -LogoPaths.TOP) {
                 for (p in inkPaths) drawPath(p, ink.ink)
-                for (p in accentPaths) drawPath(p, ink.accent)
+                for (p in accentPaths) drawPath(p, ink.accent) // auch die 2
             }
         }
     }

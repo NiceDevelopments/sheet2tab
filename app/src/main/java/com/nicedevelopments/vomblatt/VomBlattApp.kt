@@ -15,8 +15,12 @@ class VomBlattApp : Application() {
     /** Zählt hoch, wenn sich die Bibliothek im Hintergrund geändert hat. */
     val libraryVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
 
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.nicedevelopments.vomblatt.ui.AppLanguage.override(base)?.let(base::createConfigurationContext) ?: base)
+
     override fun onCreate() {
         super.onCreate()
+        com.nicedevelopments.vomblatt.ui.AppLanguage.handOver(this)
         Thread {
             if (Demo.seedIfNeeded(this)) libraryVersion.value++
             // aufgenommene Fotos liegen nach der Erkennung beim Stück; was hier älter als ein Tag ist, braucht niemand mehr

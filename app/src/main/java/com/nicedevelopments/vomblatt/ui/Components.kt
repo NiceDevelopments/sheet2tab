@@ -23,7 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.ui.res.stringResource
 import com.nicedevelopments.vomblatt.R
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -115,7 +114,7 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: 
 @Composable
 fun androidx.compose.foundation.layout.BoxScope.LockMark() {
     val ink = LocalInk.current
-    Icon(Icons.Outlined.Lock, stringResource(R.string.app_name), tint = ink.ink3, modifier = Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-3).dp).size(11.dp))
+    Icon(Icons.Outlined.Lock, stringResource(R.string.pro_title), tint = ink.ink3, modifier = Modifier.align(Alignment.TopEnd).offset(x = 11.dp, y = (-3).dp).size(11.dp))
 }
 
 /** Umschalter mit Symbol und kurzer Beschriftung (Hände, Schleife, Metronom). */
@@ -137,7 +136,7 @@ fun ToggleTile(icon: ImageVector, label: String, on: Boolean, onClick: () -> Uni
         }
         Spacer(Modifier.height(3.dp))
         // lange Namen brechen auf schmalen Bildschirmen an der weichen Trennstelle um, statt abgeschnitten zu werden
-        Text(label, style = Type.small.capped().copy(hyphens = androidx.compose.ui.text.style.Hyphens.Auto), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (on) ink.accentText else ink.ink2, maxLines = if ('\u00AD' in label) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, style = Type.small.capped().copy(hyphens = androidx.compose.ui.text.style.Hyphens.Auto), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (on) ink.accentText else ink.ink2, maxLines = if (label.any { it == '\u00AD' || it == '\u200B' }) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

@@ -24,11 +24,13 @@ class SongbookTest {
 
     @Test
     fun listMatchesFiles() {
-        assertTrue(songs.size >= 110)
+        assertTrue(songs.size >= 120)
         assertEquals(songs.map { it.id }.toSet(), dir.listFiles()!!.filter { it.extension == "musicxml" }.map { it.nameWithoutExtension }.toSet())
         assertEquals(songs.size, songs.map { it.id }.distinct().size)
         assertTrue(songs.all { it.area in Songbook.AREAS })
         assertEquals("Stille Nacht", songs.first { it.id == "silent-night" }.title)
+        for ((l, t) in mapOf("pt" to "Noite Feliz", "id" to "Malam Kudus", "ja" to "きよしこの夜", "en" to "Silent Night", "hi" to "Silent Night"))
+            assertEquals(t, Songbook.read(json, l, emptySet(), 2027).first { it.id == "silent-night" }.title)
     }
 
     @Test
@@ -57,7 +59,7 @@ class SongbookTest {
         assertTrue("it-had-to-be-you" !in now && "ill-see-you-in-my-dreams" !in now)
         val spain = Songbook.read(json, "en", setOf("DE", "ES"), 2027).map { it.id }
         assertTrue("charleston" !in spain && "oh-susanna" in spain)
-        assertEquals(songs.size - 15, spain.size)
+        assertEquals(songs.size - 18, spain.size)
         // Fristen laufen von selbst ab, und jedes Land hat seine eigene
         assertTrue("makin-whoopee" in Songbook.read(json, "en", setOf("ES"), 2028).map { it.id })
         val mexico = Songbook.read(json, "en", setOf("MX"), 2027).map { it.id }
@@ -65,6 +67,70 @@ class SongbookTest {
         val france = Songbook.read(json, "en", setOf("FR"), 2027).map { it.id }
         assertTrue("colonel-bogey" !in france && "happy-birthday" !in france && "chicago" in france && "makin-whoopee" in france)
         assertEquals(songs.size, Songbook.read(json, "en", setOf("DE", "US", "GB"), 2027).size)
+    }
+
+    /** 25 Lieder ganz, überall und aus jedem Bereich; von allen anderen eine Hörprobe, die am Stück erklingt. */
+    @Test
+    fun freeSongsAndPreviews() {
+        val free = songs.filter { it.hear == null }
+        assertEquals(26, free.size); assertTrue(free.any { it.id == "bourree-e-minor" }); assertEquals(Songbook.AREAS.toSet(), free.map { it.area }.toSet())
+        assertEquals(26, Songbook.read(json, "en", setOf("ES", "FR", "MX", "GT"), 2026).count { it.hear == null })
+        for (s in songs) {
+            val hear = s.hear ?: continue
+            val sc = score(s); assertTrue(s.id, hear.last < sc.measures.size)
+            val melody = Melody.of(sc, Mode.valueOf(s.mode))
+            val whole = HarpPlan(melody, HarpPlan.options(melody, true), s.position, HarpPrefs(), s.octave).performance(Performance.build(sc)); val part = whole.excerpt(hear)
+            assertEquals(s.id, hear.toList(), part.timeline.map { it.measureIndex }.distinct())
+            assertEquals(s.id, hear.last, part.timeline.last().measureIndex)
+            assertEquals(s.id, 0, part.timeline[0].tick)
+            assertTrue(s.id, part.notes.size >= 5 && part.notes.all { it.tick >= 0 && it.tick + it.length <= part.totalTicks })
+            assertTrue(s.id, part.totalTicks < .62 * whole.totalTicks)
+            val seconds = part.totalTicks.toDouble() / com.nicedevelopments.vomblatt.model.TPQ * 60 / sc.tempo
+            assertTrue("${s.id} $seconds", seconds in 4.5..18.0)
+            assertTrue(s.id, Accompaniment.build(sc, part, com.nicedevelopments.vomblatt.model.Instrument.PIANO, false, 0).all { it.tick >= 0 && it.tick < part.totalTicks })
+        }
+    }
+
+    @Test
+    fun freeSongsComeFirst() {
+        val l = Songbook.freeFirst(songs, true); val n = songs.count { it.hear == null }
+        assertEquals(songs.filter { it.hear == null }, l.take(n)); assertEquals(songs.filter { it.hear != null }, l.drop(n))
+        assertEquals(songs, Songbook.freeFirst(songs, false))
+    }
+
+    /** Hörprobe im Notenbild: ganze Zeilen, nie das ganze Lied, danach klingt es aus. */
+    @Test
+    fun previewsAreWholeLines() {
+        val wide = ArrayList<String>()
+        for (s in songs) {
+            val hear = s.hear ?: continue
+            val sc = score(s); val full = Performance.build(sc); val fade = com.nicedevelopments.vomblatt.model.TPQ * 4
+            for (w in listOf(700f, 1600f)) {
+                val l = com.nicedevelopments.vomblatt.engrave.Engraver(16f, { 20f }).layout(sc, w, marginX = 40f, topPad = 20f)
+                val lines = l.measures.groupBy { it.system }.toSortedMap().values.map { m -> m.minOf { it.index }..m.maxOf { it.index } }
+                val open = com.nicedevelopments.vomblatt.ui.wholeLines(lines, hear)
+                assertTrue(s.id, lines.any { it.first == open.first } && lines.any { it.last == open.last })
+                val share = (open.last + 1 - open.first).toFloat() / sc.measures.size
+                if (share > .7f) wide += "${s.id} $w %.2f".format(share)
+                val p = full.excerpt(maxOf(hear.first, open.first)..minOf(hear.last, open.last), open, fade)
+                assertTrue(s.id, p.heard.first in open && p.heard.last in open && p.heard.last >= minOf(hear.last, open.last))
+                assertEquals(s.id, 0, p.timeline[0].tick)
+                val end = p.timeline.last { it.measureIndex == p.heard.last && it.tick < (p.fadeFrom ?: Int.MAX_VALUE) }.let { it.tick + it.length }
+                assertEquals(s.id, p.fadeFrom ?: p.totalTicks, end)
+                assertTrue(s.id, p.totalTicks - end <= fade)
+                assertTrue(s.id, p.notes.all { it.tick + it.length <= p.totalTicks })
+            }
+        }
+        assertTrue("fast ganz offen: $wide", wide.size <= 4)
+    }
+
+    @Test
+    fun wholeLinesDropTheSmallerEdge() {
+        fun f(l: List<IntRange>, h: IntRange) = com.nicedevelopments.vomblatt.ui.wholeLines(l, h)
+        val four = listOf(0..3, 4..7, 8..11, 12..15)
+        assertEquals(0..7, f(four, 0..4)); assertEquals(4..11, f(four, 7..8)); assertEquals(4..7, f(four, 4..7))
+        assertEquals(0..7, f(listOf(0..7, 8..15), 5..8))
+        assertEquals(8..15, f(listOf(0..7, 8..15), 7..10))
     }
 
     @Test
@@ -102,5 +168,21 @@ class SongbookTest {
             if (again.measures.size != sc.measures.size) problems += "${s.id}: Speichern verliert Takte"
         }
         assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
+    /** „Einfach“ schlägt oft eine andere Position vor: Die C-Harmonika bleibt trotzdem, die Tonart wandert mit. */
+    @Test
+    fun easyStaysOnTheCHarmonica() {
+        var moved = 0
+        for (s in songs) {
+            val sc = score(s); val melody = Melody.of(sc, Mode.valueOf(s.mode)); val options = HarpPlan.options(melody, false)
+            fun plan(own: Int?) = HarpPlan(melody, options, s.position, HarpPrefs(expressive = false, own = own), s.octave)
+            val plan = plan(Song.HARMONICA)
+            assertEquals(s.id, 0, plan.harpKey)
+            assertEquals(s.id, plan(null).grips.map { it.tab }, plan.grips.map { it.tab })
+            assertTrue(s.id, plan.performance(Performance.build(sc)).notes.all { it.midi in 60..96 })
+            if (plan(null).harpKey != 0) { moved++; assertTrue(s.id, plan.keyShift != 0) }
+        }
+        assertTrue("$moved", moved > 0)
     }
 }

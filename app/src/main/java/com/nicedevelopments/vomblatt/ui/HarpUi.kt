@@ -2,6 +2,7 @@ package com.nicedevelopments.vomblatt.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nicedevelopments.vomblatt.data.Song
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,11 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,20 +89,6 @@ class HarpStore(context: Context) {
         if (p.getBoolean("plus", false)) Signs.PLUS else Signs.MINUS)
     fun save(h: HarpPrefs) = p.edit().putBoolean("expressive", h.expressive).putBoolean("improvise", h.improvise).putInt("level", h.level).putBoolean("everywhere", h.everywhere)
         .putBoolean("plus", h.signs == Signs.PLUS).apply()
-    /** Klang und Spielweise. */
-    var style: com.nicedevelopments.vomblatt.harp.PlayStyle
-        get() {
-            val d = com.nicedevelopments.vomblatt.harp.Natural(); fun on(k: String, d: Boolean = true) = p.getBoolean("play_$k", d)
-            return com.nicedevelopments.vomblatt.harp.PlayStyle(
-                p.getString("sound", null)?.takeIf { it in com.nicedevelopments.vomblatt.audio.HarmonicaBank.NAMES } ?: com.nicedevelopments.vomblatt.audio.HarmonicaBank.DEFAULT,
-                // neue Schlüssel seit den echten Aufnahmen: Was vorher eingestellt war, gilt dafür nicht
-                d.copy(on("bends2", d.bends), on("scoop2", d.scoop), on("slide2", d.slide), on("leak"), on("vibrato"), on("swell"), alive = on("alive")),
-            )
-        }
-        set(v) = v.natural.let { n ->
-            p.edit().putString("sound", v.sound).putBoolean("play_bends2", n.bends).putBoolean("play_scoop2", n.scoop).putBoolean("play_slide2", n.slide).putBoolean("play_leak", n.leak)
-                .putBoolean("play_vibrato", n.vibrato).putBoolean("play_swell", n.swell).putBoolean("play_alive", n.alive).apply()
-        }
     /** Diagramm unter den Noten zu sehen? */
     var diagram: Boolean
         get() = p.getBoolean("diagram", true)
@@ -117,9 +103,12 @@ class HarpStore(context: Context) {
     /** Vor 0.0.33 zählte die Lage von der leichtesten Oktave aus; [lowered]: so viel tiefer liegt sie inzwischen von sich aus. Was man eingestellt hat, bleibt, wo es war. */
     fun octave(id: String, lowered: Int): Int = octave(id).let { o -> if (o == 0 || p.contains("low_$id")) o else (o + lowered).also { setOctave(id, it) } }
     fun setOctave(id: String, v: Int) = p.edit().putInt("oct_$id", v).putInt("low_$id", 1).apply()
-    /** Harp dieses Stücks, null = Originaltonart. Bis 0.0.4 galt eine Wahl („own“) für alle Stücke. */
-    fun own(id: String): Int? = p.getInt("own_$id", p.getInt("own", -1)).takeIf { it >= 0 }
+    /** Harp dieses Stücks, null = Originaltonart. Lieder aus dem Liederbuch bleiben von sich aus auf der C-Harmonika. Bis 0.0.4 galt eine Wahl („own“) für alle Stücke. */
+    fun own(id: String): Int? = p.getInt("own_$id", if (id.startsWith(Song.PREFIX)) Song.HARMONICA else p.getInt("own", -1)).takeIf { it >= 0 }
     fun setOwn(id: String, v: Int?) = p.edit().putInt("own_$id", v ?: -1).apply()
+
+    /** Weicht ein Lied aus dem Liederbuch von [position], [octave] und der C-Harmonika ab, die es mitbringt? */
+    fun changed(id: String, position: Int?, octave: Int) = position(id) != position || octave(id) != octave || own(id) != Song.HARMONICA
 
     /** Position, Lage und Harp eines Stücks als Text für die Sicherung („pos_=3 oct_=-1“); null = nichts eingestellt. */
     fun dump(id: String): String? = PER_PIECE.filter { p.contains(it + id) }.joinToString(" ") { "$it=${p.getInt(it + id, 0)}" }.ifEmpty { null }
@@ -136,7 +125,7 @@ private val HARPS = arrayOf("C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A"
 
 @Composable
 fun harpName(key: Int): String =
-    if (key == 11 && stringResource(R.string.lang) == "de") "B (H)" else HARPS[key]
+    if (key == 11 && stringResource(R.string.lang) in MusicNames.GERMANIC) "B (H)" else HARPS[key]
 
 /** Tonart mit [tonic] als Grundton („a-Moll“, „D dorisch“). */
 @Composable
@@ -161,9 +150,15 @@ fun storedKeyLabel(key: String): String {
 /** „C-Harp = G-Dur“: Tonart des Lieds, wenn man es in dieser Position auf dieser Harp spielt. */
 @Composable
 private fun harpEquals(plan: HarpPlan, key: Int): String {
-    val name = harpName(key) // deutsch „B (H)“: die Klammer gehört hinter das Wort
+    val lang = stringResource(R.string.lang)
+    // wo man Do, Re, Mi sagt, beides: „C (Dó) = Sol maior“ – auf dem Instrument steht der Buchstabe
+    val name = harpName(key) + if (lang in MusicNames.SOLFEGE) " (" + MusicNames.note(HARP_NOTES[key], lang) + ")" else ""
+    // „B (H)“: die Klammer gehört hinter das Wort
     return stringResource(R.string.harp_equals, name.substringBefore(" ("), if (" (" in name) " (" + name.substringAfter(" (") else "", modeLabel(plan.melody.mode, plan.fifthsOn(key)))
 }
+
+/** [HARPS] als (Stammton, Vorzeichen). */
+private val HARP_NOTES = arrayOf(0 to 0, 1 to -1, 1 to 0, 2 to -1, 2 to 0, 3 to 0, 3 to 1, 4 to 0, 5 to -1, 5 to 0, 6 to -1, 6 to 0)
 
 /** Knopf mit Harp und Position, öffnet die Einstellungen dazu. */
 @Composable
@@ -189,7 +184,7 @@ internal fun gripLabel(plan: HarpPlan, i: Int): String {
     val w = g.way ?: return stringResource(R.string.grip_none)
     val holes = pluralStringResource(R.plurals.grip_holes, g.holes.size, g.holes.joinToString(" + "))
     val air = when (w.kind) {
-        Kind.OVERBLOW -> "Overblow"; Kind.OVERDRAW -> "Overdraw"
+        Kind.OVERBLOW -> stringResource(R.string.overblow); Kind.OVERDRAW -> stringResource(R.string.overdraw)
         else -> stringResource(if (w.draws) R.string.grip_draw else R.string.grip_blow)
     }
     val bend = when (w.depth) { 0 -> ""; 1 -> ", " + stringResource(R.string.grip_bend_1); 2 -> ", " + stringResource(R.string.grip_bend_2); else -> ", " + stringResource(R.string.grip_bend_3) }
@@ -336,18 +331,22 @@ internal fun PickRow(label: String, value: String, options: List<String>, select
 
 /** Nur die Tabs: groß, im Zeitraster ([TabGrid]) – so breit, wie der Ton dauert. */
 @Composable
-fun TabsArea(s: Score, plan: HarpPlan, current: Int, playing: Boolean, loop: IntRange?, perf: Performance, played: Int, onTap: (measure: Int, tick: Int) -> Unit) {
+fun TabsArea(s: Score, plan: HarpPlan, current: Int, playing: Boolean, loop: IntRange?, perf: Performance, played: Int, /** Hörprobe: Zeilen mit diesen Takten sind scharf, [onLines] meldet sie. */ hear: IntRange? = null, onLines: (IntRange?) -> Unit = {}, /** So hoch deckt der Freischalt-Knopf den unteren Rand zu (Bildpunkte). */ covered: Int = 0, onTap: (measure: Int, tick: Int) -> Unit) {
     val ink = LocalInk.current
     val scroll = rememberScrollState()
     val places = remember(plan) { HashMap<Int, IntRange>() }
     val height = remember { intArrayOf(0) }
+    val lines = remember { arrayOf(IntRange.EMPTY) }
     val bars = remember(s, plan, perf) { TabGrid.of(s, plan, perf) }
     val bar = plan.melody.notes.getOrNull(current)?.measure
     LaunchedEffect(bar, played, playing) {
         val p = bar?.let { places[it] } ?: return@LaunchedEffect
         val ahead = if (playing) untilBack(perf, played, loop).mapNotNull { places[it] } else emptyList()
         val whole = if (ahead.isEmpty()) null else ahead.minOf { it.first }..ahead.maxOf { it.last }
-        tabScroll(p, whole, scroll.value, height[0], playing)?.let { scroll.animateScrollTo(it) }
+        if (hear != null && bar !in lines[0]) return@LaunchedEffect
+        // unter der Hörprobe käme nur noch Unscharfes: dorthin nie von selbst
+        val most = places[lines[0].last]?.let { l -> maxOf(l.last + covered - height[0], (places[lines[0].first]?.first ?: 0) - height[0] / 10, 0) } ?: Int.MAX_VALUE
+        tabScroll(p, whole, scroll.value, height[0] - covered, playing)?.let { scroll.animateScrollTo(if (hear == null) it else minOf(it, most)) }
     }
     if (plan.melody.notes.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_melody), style = Type.body, color = ink.ink2) }
@@ -367,7 +366,16 @@ fun TabsArea(s: Score, plan: HarpPlan, current: Int, playing: Boolean, loop: Int
         }
         val field = wide / perRow
         val style = TabText.copy(fontSize = TabText.fontSize * k)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = SIDE.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val open = remember(hear, bars, perRow) { hear?.let { wholeLines(bars.chunked(perRow).map { r -> r.first().first..r.last().last }, it) } }
+        remember(open) { lines[0] = open ?: IntRange.EMPTY }
+        LaunchedEffect(open) { onLines(open) }
+        val sharp = remember(open, bars, perRow, field, density) {
+            open?.let { o -> bars.withIndex().filter { (_, b) -> b.first in o }.map { (i, _) -> with(density) {
+                val x = (i % perRow * field).dp.toPx(); val y = (i / perRow * (CELL + ROW_GAP)).dp.toPx()
+                androidx.compose.ui.geometry.Rect(x, y - 8.dp.toPx(), x + field.dp.toPx(), y + (CELL + 2).dp.toPx())
+            } } }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = SIDE.dp, vertical = 14.dp).defocused(sharp, plan), verticalArrangement = Arrangement.spacedBy(ROW_GAP.dp)) {
             for (row in bars.chunked(perRow)) Row(
                 Modifier.onPlaced { c -> val y = c.positionInParent().y.toInt(); for (b in row) for (mi in b.first..b.last) places[mi] = y..y + c.size.height },
             ) {
@@ -398,7 +406,7 @@ fun TabsArea(s: Score, plan: HarpPlan, current: Int, playing: Boolean, loop: Int
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp + with(density) { covered.toDp() }))
         }
     }
 }
@@ -406,7 +414,21 @@ fun TabsArea(s: Score, plan: HarpPlan, current: Int, playing: Boolean, loop: Int
 /** Rand links und rechts, Höhe eines Felds, Luft neben der Schrift samt Abstand zum nächsten Feld (dp). */
 private const val SIDE = 14f
 private const val CELL = 46f
+private const val ROW_GAP = 16f
 private const val CELL_PAD = 9f
+
+/**
+ * Hörprobe: alle Takte der Zeilen [lines], in denen etwas aus [hear] steht – unscharf wird es nie mitten in der Zeile.
+ * Wäre damit fast das ganze Lied offen (Querformat, Tablet: wenige lange Zeilen), fallen Randzeilen mit dem kleineren Anteil weg.
+ */
+internal fun wholeLines(lines: List<IntRange>, hear: IntRange): IntRange {
+    fun part(l: IntRange) = minOf(l.last, hear.last) - maxOf(l.first, hear.first) + 1
+    val on = ArrayDeque(lines.filter { part(it) > 0 })
+    if (on.isEmpty()) return hear
+    val all = lines.maxOf { it.last } + 1 - lines.minOf { it.first }
+    while (on.size > 1 && on.last().last + 1 - on.first().first > .7f * all) if (part(on.first()) < part(on.last())) on.removeFirst() else on.removeLast()
+    return on.first().first..on.last().last
+}
 
 /** Alle Takte, die bis zum nächsten Rücksprung (Wiederholung, D.C. …) und ab seinem Ziel zu lesen sind; leer, wenn keiner mehr kommt. */
 internal fun untilBack(perf: Performance, played: Int, loop: IntRange?): List<Int> {
@@ -450,9 +472,20 @@ private fun TabCell(tab: String, style: androidx.compose.ui.text.TextStyle, on: 
     val ink = LocalInk.current
     val l = if (held) 0.dp else 8.dp; val r = if (open) 0.dp else 8.dp
     Box(
-        // jeder Griff auf eigenem Feld: Mehrklänge wie -4,5,6 fließen sonst mit dem Nachbarn zusammen
+        // jeder Griff auf eigenem Feld: Mehrklänge wie -456 fließen sonst mit dem Nachbarn zusammen
         modifier.padding(start = if (held) 0.dp else 1.5.dp, end = if (open) 0.dp else 1.5.dp).clip(RoundedCornerShape(topStart = l, bottomStart = l, topEnd = r, bottomEnd = r))
             .background(if (on) ink.accent else ink.raised).clickable(onClick = onClick).padding(start = 3.dp),
         contentAlignment = Alignment.CenterStart,
-    ) { Text(tab, style = style, color = if (on) ink.onAccent else ink.ink, maxLines = 1, softWrap = false) }
+    ) {
+        val tint = if (on) ink.onAccent else ink.ink
+        var laid by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+        Text(tab, style = style, color = tint, maxLines = 1, softWrap = false, onTextLayout = { laid = it }, modifier = Modifier.drawBehind {
+            // Linie unter den Löchern, die zusammen klingen
+            val l = laid?.takeIf { it.layoutInput.text.text == tab } ?: return@drawBehind
+            val r = Grip.joined(tab) ?: return@drawBehind
+            val from = l.getBoundingBox(r.first).left; val to = l.getBoundingBox(r.last).right; val s = style.fontSize.toPx()
+            val b = Grip.line(tab)
+            drawRect(tint, androidx.compose.ui.geometry.Offset(from - s * b.wider, l.firstBaseline + s * b.at), androidx.compose.ui.geometry.Size(to - from + 2 * s * b.wider, s * b.thick))
+        })
+    }
 }

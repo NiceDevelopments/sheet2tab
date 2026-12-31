@@ -10,6 +10,8 @@ enum class Kind { BLOW, DRAW, BEND, BLOW_BEND, OVERBLOW, OVERDRAW }
 data class Way(val midi: Int, val hole: Int, val kind: Kind, val depth: Int, val cost: Double) {
     val draws: Boolean get() = kind == Kind.DRAW || kind == Kind.BEND || kind == Kind.OVERDRAW
     val over: Boolean get() = kind == Kind.OVERBLOW || kind == Kind.OVERDRAW
+    /** Halbton-Bending auf Loch 10. */
+    val topBend: Boolean get() = kind == Kind.BLOW_BEND && hole == 10 && depth == 1
     /** Kurzname für Rechner und Tests (o = Overblow/Overdraw); angezeigt wird [Grip.text]. */
     val tab: String get() = (if (draws) "-" else "") + hole + "'".repeat(depth) + (if (over) "o" else "")
 }
@@ -40,11 +42,20 @@ class Grip(val way: Way?, val holes: List<Int>) {
         val w = way ?: return "×"
         return if (holes.size < 2) w.tab else (if (w.draws) "-" else "") + holes.joinToString(if (blocked > 0) "_" else ",")
     }
-    /** Was in der App steht. */
+    /** Was in der App steht: Mehrklänge ohne Komma (-345), nur mit Loch 10 bleibt es (8,9,10). */
     fun text(signs: Signs): String {
         val w = way ?: return "×"
         val (before, after) = signs.of(w)
-        return before + (if (holes.size < 2) "${w.hole}" + "'".repeat(w.depth) else holes.joinToString(if (blocked > 0) "_" else ",")) + after
+        return before + (if (holes.size < 2) "${w.hole}" + "'".repeat(w.depth) else holes.joinToString(if (blocked > 0) "_" else if (10 in holes) "," else "")) + after
+    }
+
+    companion object {
+        private val DIGITS = Regex("[0-9,]+")
+        /** Wo in [text] ein kräftiger Strich darunter gehört: die Ziffern eines Mehrklangs (-345) oder die Lücke im Zungenblock (1_4). Einzeltöne: null. */
+        fun joined(text: String): IntRange? = text.indexOf('_').takeIf { it >= 0 }?.let { it..it } ?: DIGITS.find(text)?.takeIf { it.value.length > 1 && it.value != "10" }?.range
+        /** Der Strich unter [text]: links/rechts etwas mehr oder weniger, Oberkante unter der Grundlinie, Dicke – Anteile an der Schriftgröße. In der Lücke deckt er den dünnen Unterstrich der Schrift ganz zu. */
+        class Line(val wider: Float, val at: Float, val thick: Float)
+        fun line(text: String) = if ('_' in text) Line(.03f, .03f, .18f) else Line(-.03f, .08f, .13f)
     }
 }
 
@@ -203,13 +214,15 @@ object Harp {
     /** Hürde im Lied: 6 geht leicht, 5 in Ordnung, 4 schwierig, 1 praktisch unmöglich, Overdraws absolut schwierig. */
     private class Hurdle(val once: Double, val slow: Double, val quick: Double)
     private val WORST = Hurdle(5.0, 80.0, 80.0)
+    /** Halbton-Bending auf Loch 10: schwer zu erzielen, aber nicht ganz so schlimm wie ein Overdraw. */
+    private val TOP_BEND = Hurdle(3.5, 40.0, 50.0)
     private val HURDLE = mapOf(6 to Hurdle(1.0, .0, .0), 5 to Hurdle(1.0, .0, 10.0), 4 to Hurdle(2.5, 15.0, 30.0))
 
     /** Abzug: die schwerste Hürde einmal, dazu jede Stelle; kurze (bis zur Achtel) mehr, denn außer der 6 brauchen sie Zeit. */
     private fun overbends(path: List<Way?>, notes: List<Pair<Int, Double>>): Double {
         var most = 0.0; var sum = 0.0
-        for ((i, w) in path.withIndex()) if (w != null && w.over) {
-            val h = if (w.kind == Kind.OVERBLOW) HURDLE[w.hole] ?: WORST else WORST
+        for ((i, w) in path.withIndex()) if (w != null && (w.over || w.topBend)) {
+            val h = if (w.topBend) TOP_BEND else if (w.kind == Kind.OVERBLOW) HURDLE[w.hole] ?: WORST else WORST
             most = maxOf(most, h.once); sum += if (notes[i].second <= .5) h.quick else h.slow
         }
         return most + sum / path.size.coerceAtLeast(1)
@@ -255,10 +268,10 @@ object Harp {
     }
 
     /** Griffe für eine bewertete Position in der gewünschten Mehrklang-Stufe. */
-    fun grips(notes: List<Pair<Int, Double>>, chords: List<List<Int>>, r: Rating, expressive: Boolean, level: Int): List<Grip> {
+    fun grips(notes: List<Pair<Int, Double>>, chords: List<List<Int>>, r: Rating, expressive: Boolean, level: Int, keep: Boolean = false): List<Grip> {
         val onHarp = chords.map { c -> c.map { it + r.shift } }
         val midis = notes.map { it.first + r.shift }
-        val path = if (level > 0) path(midis, expressive, midis.map { Math.floorMod(it, 12) }.toSet(), onHarp, level) else r.path
+        val path = if (level > 0 && !keep) path(midis, expressive, midis.map { Math.floorMod(it, 12) }.toSet(), onHarp, level) else r.path
         return path.mapIndexed { i, w -> Grip(w, grip(w, onHarp[i], level)) }
     }
 

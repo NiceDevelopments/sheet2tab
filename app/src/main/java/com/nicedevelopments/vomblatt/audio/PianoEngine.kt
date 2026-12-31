@@ -77,13 +77,6 @@ class PianoEngine(context: Context) {
     val rounds: StateFlow<Int> = _rounds
     @Volatile private var playingFlag = false
 
-    // Probelied: eigener Ablauf neben dem offenen Stück (nur Audio-Thread)
-    private var demo: List<PlayNote> = emptyList()
-    private var demoTick = 0.0
-    private var demoNext = 0
-    private val _demoing = MutableStateFlow(false)
-    val demoing: StateFlow<Boolean> = _demoing
-
     private val _playing = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = _playing
 
@@ -140,7 +133,6 @@ class PianoEngine(context: Context) {
 
     /** Neues Stück: von vorn. [keep]: dasselbe Stück nach einer Korrektur – Stelle und Wiedergabe laufen weiter. */
     fun setPerformance(p: Performance, keep: Boolean = false, at: Int? = null) = post {
-        if (!keep) endDemo()
         countIn = 0; overFor = null
         voicing = sounds.voicing(p.notes); band = emptyList()
         if (keep && perf != null) {
@@ -170,24 +162,7 @@ class PianoEngine(context: Context) {
         }
     }
 
-    /** Probelied der Mundharmonika; ein laufendes Stück hält an. Läuft es schon, geht es mit [notes] an derselben Stelle weiter. */
-    fun playDemo(notes: List<PlayNote>) = post {
-        if (playingFlag) pauseNow()
-        if (!_demoing.value) { demoTick = -TPQ / 4.0; _demoing.value = true }
-        for (v in voices) if (v.active && v.staff == DEMO) v.release(0.03)
-        demo = notes; demoNext = firstFrom(notes, demoTick)
-    }
-
-    fun stopDemo() = post { endDemo() }
-
-    private fun endDemo() {
-        if (!_demoing.value) return
-        for (v in voices) if (v.active && v.staff == DEMO) { if (v.wait > 0) v.active = false else v.release(0.05) }
-        demo = emptyList(); _demoing.value = false
-    }
-
     fun play() = post {
-        endDemo()
         val p = perf ?: return@post
         val lp = loop
         if (tick >= overAt(p) - 1) seekInternal(lp?.first?.toDouble() ?: 0.0)
@@ -199,6 +174,7 @@ class PianoEngine(context: Context) {
 
     /** Ende des Stücks: kurz nach dem letzten Ton, mit Begleitung am Ende dieses Takts. Danach stehen höchstens noch Takte, in denen die Harp schweigt. */
     private fun overAt(p: Performance): Int {
+        if (p.fadeFrom != null) return p.totalTicks
         if (p === overFor) return over
         val last = p.notes.maxOfOrNull { it.tick + it.length } ?: p.totalTicks
         val bar = if (band.isEmpty()) null else p.playedAt((last - 1).coerceAtLeast(0))?.let { it.tick + it.length }
@@ -248,7 +224,7 @@ class PianoEngine(context: Context) {
         while (true) {
             while (true) { val c = commands.poll() ?: break; c() }
 
-            val idle = !playingFlag && !_demoing.value && voices.none { it.active } && silentChunks > sr / chunk * 3
+            val idle = !playingFlag && voices.none { it.active } && silentChunks > sr / chunk * 3
             if (idle) {
                 // nach dem Anhalten: alten Zeitstempel verwerfen – sonst rechnet der Neustart kurz mit falscher Hörposition
                 if (started) { track.pause(); track.flush(); started = false; framesWritten = 0L; histN = 0; tsFrame = -1L; tsCount = 0 }
@@ -335,22 +311,10 @@ class PianoEngine(context: Context) {
 
     private fun ticksPerFrame() = bpm * TPQ / 60.0 / sr
 
-    private fun demoStep() {
-        val tpf = DEMO_BPM * TPQ / 60.0 / sr; val end = demoTick + chunk * tpf
-        while (demoNext < demo.size && demo[demoNext].let { it.tick - lead(it, tpf) } < end) {
-            val n = demo[demoNext++]
-            startNote(Instrument.HARMONICA, n.midi, n.velocity, (n.tick + n.length).toDouble(), DEMO, 0, expr = n.expr, at = ((n.tick - demoTick) / tpf).toInt(), frames = (n.length / tpf).toInt())
-        }
-        for (v in voices) if (v.active && !v.releasing && v.staff == DEMO && v.endTick < end) v.release(v.tail)
-        demoTick = end
-        if (demoNext >= demo.size && voices.none { it.active && it.staff == DEMO }) { demo = emptyList(); _demoing.value = false }
-    }
-
     /** So viele Ticks vor dem Ton beginnt, was zu ihm hinführt. */
     private fun lead(n: PlayNote, tpf: Double) = (n.expr?.leadMs ?: 0) * sr / 1000 * tpf
 
     private fun sequence() {
-        if (_demoing.value) demoStep()
         val p = perf ?: return
         val tpf = ticksPerFrame()
         if (playingFlag && countIn > 0) {
@@ -401,7 +365,7 @@ class PianoEngine(context: Context) {
                     nextBeat = nextBeatAfter(p, nextBeat + 0.5)
                 }
             } else nextBeat = nextBeatAfter(p, end)
-            for (v in voices) if (v.active && !v.releasing && v.staff != DEMO && !v.endTick.isNaN() && v.endTick < end) {
+            for (v in voices) if (v.active && !v.releasing && !v.endTick.isNaN() && v.endTick < end) {
                 // Taste losgelassen: mit getretenem Pedal klingt der Ton weiter, bis das Pedal hochgeht
                 if (pedalDown && v.staff in 0 until Sounds.BAND_CHORDS && v.inst.pedal) { v.sustained = true; v.endTick = Double.NaN }
                 else v.release(v.tail)
@@ -414,7 +378,8 @@ class PianoEngine(context: Context) {
                 _rounds.value++
             } else if (tick >= (if (lp == null) overAt(p) else p.totalTicks)) {
                 // gehaltene Klänge hören mit dem Stück auf, angeschlagene klingen aus
-                for (v in voices) if (v.active && !v.releasing && v.staff >= 0) v.release(if (v.inst.held) v.inst.damp else 0.6)
+                for (v in voices) if (p.fadeFrom != null && lp == null) v.active = false // schon ausgeblendet
+                    else if (v.active && !v.releasing && v.staff >= 0) v.release(if (v.inst.held) v.inst.damp else 0.6)
                 playingFlag = false
                 // erst die Stelle, dann die Meldung: die Anzeige liest sie danach nur noch einmal
                 tick = p.totalTicks.toDouble(); positionTick = tick
@@ -496,12 +461,12 @@ class PianoEngine(context: Context) {
         val damp = Instrument.HARMONICA.damp
         // Mehrklänge kommen mit geteilter Anschlagstärke an, Wurzel = gleichbleibende Gesamtlautstärke
         val gain = (Sounds.HARMONICA_GAIN * kotlin.math.sqrt(velocity.coerceIn(1, 127) / 100.0) * 10.0.pow((x?.db ?: 0f) / 20.0)).toFloat() * level
-        val vibrato = if (set.shakes) 0f else x?.vibrato ?: 0f
+        val vibrato = x?.vibrato ?: 0f
         val tail = x?.tail?.toDouble()?.takeIf { it > 0 } ?: damp
         val before = if (x?.glide == true || (x?.leadMs ?: 0) > 0) voices.filter { it.active && !it.releasing && it.staff == staff && it.inst == Instrument.HARMONICA && !it.side } else emptyList()
         if (x?.glide == true) before.singleOrNull { it.wait == 0 }?.let { v ->
             if (x.bent > 0) bank.harmonica.nearBent(midi)?.let { v.bendable(it, v.midi) }
-            v.glideTo(midi, minOf(((if (midi > v.midi) RELEASE_S else BEND_S) * sr).toInt(), length / 2), gain, x.cents, x.bent)
+            v.glideTo(midi, minOf(((if (midi > v.midi) RELEASE_S else BEND_S) * (1 + DEEPER * (abs(midi - v.midi) - 1).coerceIn(0, 2)) * sr).toInt(), length * 6 / 10), gain, x.cents, x.bent)
             v.endTick = endTick; v.vibrato = vibrato; v.tail = tail; v.shape(x.swell, length, x.fade, struck = false)
             return
         }
@@ -511,10 +476,9 @@ class PianoEngine(context: Context) {
         val over = if (old == null) 0 else minOf(x!!.overlapMs * sr / 1000, at, old.span() / 3, length / 3)
         for (v in before) if (v === old) v.leave(x!!.surge, over, at) else v.release(0.012)
         for (o in voices) if (o.active && o.midi == midi && o.staff == staff && o.inst == Instrument.HARMONICA && !o.releasing) o.release(0.015)
-        fun voice(m: Int, g: Float, wait: Int, auto: Int, fade: Double, end: Double): Voice {
-            val t = set.near(m)
+        fun voice(m: Int, g: Float, wait: Int, auto: Int, fade: Double, end: Double, t: HarmonicaBank.Tone = set.near(m), tau: Double = damp): Voice {
             return freeVoice().also {
-                it.start(t.sample, null, 0f, 2.0.pow((m - t.sample.rootMidi - t.cents / 100) / 12.0), g, m, end, staff, auto, damp, Instrument.HARMONICA, wait)
+                it.start(t.sample, null, 0f, 2.0.pow((m - t.sample.rootMidi - t.cents / 100) / 12.0), g, m, end, staff, auto, tau, Instrument.HARMONICA, wait)
                 // Anblasgeräusch überspringen, weich einsetzen
                 it.pos = t.skip * sr; it.fadeIn = (fade * sr).toInt(); it.mellow()
             }
@@ -522,13 +486,15 @@ class PianoEngine(context: Context) {
         fun frames(ms: Int) = ms * sr / 1000
         for (e in x?.extras.orEmpty()) {
             val wait = (at + frames(e.at)).coerceAtLeast(0)
-            voice(e.midi, gain * 10.0.pow(e.db / 20.0).toFloat(), wait, if (e.ms > 0) wait + frames(e.ms) else 0, 0.012, if (e.ms > 0) Double.NaN else endTick).side = true
+            voice(e.midi, gain * 10.0.pow(e.db / 20.0).toFloat(), wait, if (e.ms > 0) wait + frames(e.ms) else 0, 0.012, if (e.ms > 0) Double.NaN else endTick, tau = if (e.fade > 0) (e.fade * length / sr).toDouble().coerceIn(.03, .3) else damp).side = true
         }
-        val main = voice(midi, gain, if (x == null) 0 else at - over + frames(x.lateMs), releaseAfterFrames, if (over > 0) maxOf(0.012, over.toDouble() / sr) else if (x?.tied == true) 0.012 else 0.03, endTick)
+        val main = voice(midi, gain, if (x == null) 0 else at - over + frames(x.lateMs), releaseAfterFrames, if (over > 0) maxOf(0.012, over.toDouble() / sr) else if (x?.tied == true) 0.012 else 0.03, endTick, (if (x?.over == true) bank.harmonica.nearOver(midi) else null) ?: set.near(midi))
         main.tail = tail; main.vibrato = vibrato
         if (x != null) {
-            if (x.bent > 0 || x.scoop > 0) (midi - if (x.bent > 0) 0 else 1).let { m -> bank.harmonica.nearBent(m)?.let { main.bendable(it, midi) } }
+            if (x.bent > 0 || x.scoop > ONSET) (midi - if (x.bent > 0) 0 else 1).let { m -> bank.harmonica.nearBent(m)?.let { main.bendable(it, midi) } }
             main.scoop(x.scoop.toFloat(), frames(x.scoopMs)); main.bentBy = x.bent; main.cents = x.cents; main.shape(x.swell, length, x.fade, struck = x.tied.not()); main.surge(x.surge)
+            if (x.hueA > 0f || x.hueB > 0f) main.tint(midi, x.hueA, x.hueB)
+            if (x.blend > 0f) set.mates.getOrNull(x.mate)?.let { main.blend(it.near(midi), midi, x.blend) }
         }
     }
 
@@ -537,9 +503,24 @@ class PianoEngine(context: Context) {
         voice.start(s, null, 0f, 1.0, gain, -1, Double.NaN, -1, 0, 0.05, Instrument.PIANO, 0)
     }
 
+    /** Ende der Hörprobe: alles wird bis zum Schluss gleichmäßig leiser. Vor dem Hall, damit der Raum mit ausklingt. */
+    private var fade = 1f
+    private fun fadeOut(out: FloatArray) {
+        val p = perf; val from = p?.fadeFrom
+        val to = when {
+            // angehalten: so leise lassen, bis alles verklungen ist, danach wieder voll (Töne beim Antippen)
+            !playingFlag -> if (voices.any { it.active }) fade else 1f
+            from == null || loop != null || tick <= from -> 1f
+            else -> ((p.totalTicks - tick) / (p.totalTicks - from)).toFloat().coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        }
+        if (fade != 1f || to != 1f) for (i in 0 until chunk) { val g = fade + (to - fade) * i / chunk; out[2 * i] *= g; out[2 * i + 1] *= g }
+        fade = to
+    }
+
     private fun render(out: FloatArray) {
         java.util.Arrays.fill(out, 0f)
         for (v in voices) if (v.active) v.mix(out, chunk)
+        fadeOut(out)
         reverb.process(out, chunk)
         var peak = 0f
         for (i in out.indices) {
@@ -567,11 +548,16 @@ class PianoEngine(context: Context) {
 
     private companion object {
         /** „System“ des Probelieds. */
-        const val DEMO = -2
-        const val DEMO_BPM = 92.0
         /** Bending loslassen bzw. ziehen (gemessen an Entwickler-Aufnahmen: hinauf springt die Zunge, hinunter zieht man sie). */
-        const val RELEASE_S = 0.13
-        const val BEND_S = 0.17
+        /** Spielraum der Klangfarbe von Ton zu Ton in dB (mittlere, hohe Obertöne). Andere Aufnahmen dazuzumischen klang nach Akkordeon. */
+        private const val TINT_MID = 3f
+        private const val TINT_HIGH = 5f
+        /** Bis zu so vielen Cent von unten ist es nur der gewöhnliche Ansatz, kein Anziehen mit gebogenem Klang. */
+        const val ONSET = 38
+        const val RELEASE_S = 0.145
+        const val BEND_S = 0.16
+        /** Je weiterem Halbton dauert der Übergang um diesen Anteil länger, sonst springt der Ton, statt hörbar zu ziehen. */
+        const val DEEPER = 0.3
         const val VIBRATO_AFTER = 0.38
         const val VIBRATO_HZ = 5.2
     }
@@ -614,6 +600,7 @@ class PianoEngine(context: Context) {
         private var glideWait = 0
         /** Einbruch der Lautstärke, während der Ton von einer Zunge auf die andere übergeht (dB). */
         private var dip = 0f
+        private var pulled = false
         /** Halbtöne unter dem offenen Ton des Lochs. */
         var bentBy = 0
         /** Hohe Töne milder: Tiefpass je Stimme, 1 = offen. */
@@ -657,11 +644,53 @@ class PianoEngine(context: Context) {
         private var fadeDb = 0f
         private var struck = true
 
+        /** Klangfarbe dieses Tons: mittlere und hohe Obertöne etwas stärker oder schwächer, der Grundton bleibt. */
+        private var tintMid = 0f
+        private var tintHigh = 0f
+        private var cutA = 1f
+        private var cutB = 1f
+        private val low = FloatArray(4)
+
+        /** [a], [b] in 0..1; in der Mitte klingt die Aufnahme unverändert. Trennung beim anderthalbfachen und vierfachen Grundton. */
+        fun tint(m: Int, a: Float, b: Float) {
+            tintMid = 10f.pow((a - .5f) * TINT_MID / 20) - 1; tintHigh = 10f.pow((b - .5f) * TINT_HIGH / 20) - 1
+            val f = 440 * 2.0.pow((m - 69) / 12.0)
+            cutA = 1 - exp(-2 * PI * f * 1.6 / sr).toFloat(); cutB = 1 - exp(-2 * PI * minOf(f * 4, 9000.0) / sr).toFloat()
+        }
+
+        /** Leise beigemischter verwandter Klang. */
+        private var mate: SampleBank.Sample? = null
+        private var share = 0f
+        private var posM = 0.0
+        private var stepM = 1.0
+
+        /** [t] mit Anteil [part] beimischen, um den Bruchteil einer Schwingung verschoben, bei dem er am besten zum eigenen Klang passt. */
+        fun blend(t: HarmonicaBank.Tone, m: Int, part: Float) {
+            val main = a ?: return
+            if (t.sample.loopEnd == 0 || abs(m - t.sample.rootMidi) > 4) return
+            val by = 2.0.pow((m - t.sample.rootMidi - t.cents / 100) / 12.0); val from = t.skip * sr
+            val period = sr / (440 * 2.0.pow((m - 69) / 12.0)); val own = heard(main, pos, step, 0.0)
+            var best = Float.NEGATIVE_INFINITY; var at = 0.0
+            for (k in 0 until 32) {
+                val d = period * k / 32; val y = heard(t.sample, from, by, d); var s = 0f
+                for (j in own.indices) s += own[j] * y[j]
+                if (s > best) { best = s; at = d }
+            }
+            posM = from + at * by; stepM = by; share = part; mate = t.sample
+        }
+
+        /** Ein kurzes Stück des Tons gut eine Zehntelsekunde nach dem Ansatz, um [shift] Frames versetzt. */
+        private fun heard(s: SampleBank.Sample, from: Double, by: Double, shift: Double): FloatArray {
+            val x = FloatArray(512)
+            for (k in x.indices) { val j = (from + (5000 + k * 2 + shift) * by).toInt(); if (j >= s.frames) break; x[k] = s.data[j * s.channels].toFloat() }
+            return x
+        }
+
         /** Beim Ziehen kommt der gebogene Klang [t] dazu. */
         fun bendable(t: HarmonicaBank.Tone, m: Int) { if (b != null) return; b = t.sample; posB = 0.0; stepB = 2.0.pow((m - t.sample.rootMidi - t.cents / 100) / 12.0) }
 
         /** [cents] tiefer ansetzen, kurz bleiben, in insgesamt [frames] hinauf; negativ: zu hoch ansetzen und gleich absinken. */
-        fun scoop(cents: Float, frames: Int) { glideFrom = -cents; glideWait = if (cents > 0) frames * 6 / 10 else 0; glideLen = frames - glideWait; dip = if (cents > 0) 3f else 0f }
+        fun scoop(cents: Float, frames: Int) { pulled = false; glideFrom = -cents; glideWait = if (cents > 0) frames * 6 / 10 else 0; glideLen = frames - glideWait; dip = if (cents > ONSET) 1.2f else 0f }
 
         private fun smooth(x: Float): Float { val u = x.coerceIn(0f, 1f); return u * u * (3 - 2 * u) }
         private fun way() = if (glideLen > 0) smooth((glidePos - glideWait).toFloat() / glideLen) else 1f
@@ -677,16 +706,16 @@ class PianoEngine(context: Context) {
             return swellDb * (-.9f + .65f * smooth(u / .7f) - .45f * smooth((u - .7f) / .3f))
         }
 
-        /** Der Ton springt los und schleicht das letzte Stück. */
-        private fun offset(): Float { val r = 1 - way(); return glideFrom * r * r }
+        /** Angesetzt springt der Ton los und schleicht das letzte Stück; im selben Loch gezogen wandert er gleichmäßig. */
+        private fun offset(): Float { val r = 1 - way(); return glideFrom * if (pulled) r else r * r }
 
         /** Beim Übergang bricht der Ton kurz ein; unten angesetzt sorgt schon der Ansatz selbst für den Druck. */
         private fun turn(): Float { val w = way(); return -dip * 4 * w * (1 - w) + if (glideWait > 0) -.5f * (1 - w) else 0f }
 
         /** Dieselbe Stimme zieht in [frames] auf den Ton [m]. */
         fun glideTo(m: Int, frames: Int, g: Float, c: Float, bend: Int) {
-            glideFrom = offset() + (midi - m) * 100; glideLen = frames; glidePos = 0; glideWait = 0; bentBy = bend; dip = if (abs(m - midi) >= 2) 7f else 3f
-            stepB *= 2.0.pow((m - midi) / 12.0)
+            glideFrom = offset() + (midi - m) * 100; pulled = true; glideLen = frames; glidePos = 0; glideWait = 0; bentBy = bend; dip = if (abs(m - midi) >= 2) 1.2f else .6f
+            stepB *= 2.0.pow((m - midi) / 12.0); stepM *= 2.0.pow((m - midi) / 12.0)
             step *= 2.0.pow((m - midi) / 12.0); midi = m; gainTo = g; cents = c; held = 0
         }
 
@@ -697,6 +726,7 @@ class PianoEngine(context: Context) {
             this.a = a; this.b = b; this.mixB = mix; this.step = step; this.gain = gain
             this.midi = midi; this.endTick = endTick; this.staff = staff; this.autoRelease = autoRelease
             this.releaseTau = releaseTau; this.inst = inst; wait = delay; tail = releaseTau; side = false
+            tintMid = 0f; tintHigh = 0f; low.fill(0f); mate = null
             cents = 0f; glideFrom = 0f; glideLen = 0; glidePos = 0; glideWait = 0; dip = 0f; bentBy = 0; posB = 0.0; stepB = 1.0; soft = 1f; lowL = 0f; lowR = 0f; fadeDb = 0f; surgeDb = 0f; leaveDb = 0f; swellLen = 0; struck = true; gainTo = gain; vibrato = 0f; held = 0; shake = 0f; bent = 0.0; swell = 0f; swellDb = 0f; level = 0f
             pos = 0.0; env = 1f; releasing = false; releaseMul = 1f; age = 0; active = true; sustained = false; fadeIn = 0; played = 0
         }
@@ -747,6 +777,8 @@ class PianoEngine(context: Context) {
             var wb = kotlin.math.sqrt(mixFrom) * gain * (sb?.gain ?: 1f)
             val waBy = if (two) (kotlin.math.sqrt(1f - mixB) * gain * sa.gain - wa) / (frames - from).coerceAtLeast(1) else 0f
             val wbBy = if (two) (kotlin.math.sqrt(mixB) * gain * sb!!.gain - wb) / (frames - from).coerceAtLeast(1) else 0f
+            val sm = mate
+            val tinted = tintMid != 0f || tintHigh != 0f
             for (f in from until frames) {
                 if (loopEnd > 0 && pos >= loopEnd) pos -= loopEnd - sa.loopStart
                 val i = pos.toInt()
@@ -755,6 +787,12 @@ class PianoEngine(context: Context) {
                 val j = i * ch
                 var l = (da[j] + (da[j + ch] - da[j]) * fr) * wa
                 var r = (da[j + o] + (da[j + ch + o] - da[j + o]) * fr) * wa
+                if (sm != null) {
+                    if (posM >= sm.loopEnd) posM -= (sm.loopEnd - sm.loopStart).toDouble()
+                    val k = posM.toInt(); val q = (posM - k).toFloat(); val c = sm.channels
+                    val x = (sm.data[k * c] + (sm.data[k * c + c] - sm.data[k * c]) * q) * wa * share
+                    l = l * (1 - share) + x; r = r * (1 - share) + x; posM += stepM * bend
+                }
                 if (two) {
                     if (wb > 0f || wbBy > 0f) {
                         if (posB >= sb!!.loopEnd) posB -= sb.loopEnd - sb.loopStart
@@ -767,6 +805,10 @@ class PianoEngine(context: Context) {
                 } else if (db != null && wb > 0f) {
                     l += (db[j] + (db[j + ch] - db[j]) * fr) * wb
                     r += (db[j + o] + (db[j + ch + o] - db[j + o]) * fr) * wb
+                }
+                if (tinted) {
+                    low[0] += (l - low[0]) * cutA; low[1] += (r - low[1]) * cutA; low[2] += (l - low[2]) * cutB; low[3] += (r - low[3]) * cutB
+                    l += (low[2] - low[0]) * tintMid + (l - low[2]) * tintHigh; r += (low[3] - low[1]) * tintMid + (r - low[3]) * tintHigh
                 }
                 val e = env * (1f / 32768f) * (if (played < fadeIn) played.toFloat() / fadeIn else 1f) * loud
                 played++

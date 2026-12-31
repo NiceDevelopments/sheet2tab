@@ -160,6 +160,9 @@ sealed interface Hold {
     data class Spot(val measure: Int, val staff: Int, val tick: Int, val pos: Int) : Hold
 }
 
+/** Nächstgelegenes Sechzehntel. */
+internal fun sixteenth(tick: Int): Int = (com.nicedevelopments.vomblatt.model.TPQ / 4).let { (tick + it / 2) / it * it }
+
 /** Note unter dem Finger, sonst die Stelle im nächstgelegenen Takt und System (Zeit nach den Notenspalten, Höhe nach den Linien). */
 fun holdAt(layout: Layout, x: Float, y: Float): Hold? {
     layout.heads.filter { it.rect.contains(x, y) }
@@ -178,7 +181,7 @@ fun holdAt(layout: Layout, x: Float, y: Float): Hold? {
     // auf eine Notenspalte in der Nähe einrasten, sonst auf Sechzehntel
     val raw = tickAtX(layout, mb.index, x)
     val onSlot = layout.slotX[mb.index]?.any { it.first == raw } == true
-    val tick = if (onSlot) raw else (raw + 3) / 6 * 6
+    val tick = if (onSlot) raw else sixteenth(raw)
     return Hold.Spot(mb.index, staff, tick, pos)
 }
 
@@ -275,7 +278,7 @@ fun ScoreCanvas(
                                 val dx = maxOf(m.rect.left - pos.x, 0f, pos.x - m.rect.right)
                                 val dy = maxOf(m.rect.top - pos.y, 0f, pos.y - m.rect.bottom)
                                 dx * 4 + dy
-                            })?.let { mb -> onTapMeasure(mb.index, tickAtX(layout, mb.index, pos.x)) }
+                            })?.let { mb -> onTapMeasure(mb.index, tapTick(layout, mb.index, pos.x)) }
                         }
                         return@awaitEachGesture
                     }
@@ -286,18 +289,20 @@ fun ScoreCanvas(
                     onHold(target)
                     val stepPx = layout.sp * 0.7f
                     var last = 0
-                    while (true) {
-                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) break
-                        ch.consume()
-                        val steps = kotlin.math.round(-(ch.position.y - down.position.y) / stepPx).toInt()
-                        if (steps != last) {
-                            last = steps
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onHoldMove(steps)
+                    // auch wenn die Geste abbricht (Anruf, Ansicht gewechselt): Änderung speichern
+                    try {
+                        while (true) {
+                            val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            ch.consume()
+                            val steps = kotlin.math.round(-(ch.position.y - down.position.y) / stepPx).toInt()
+                            if (steps != last) {
+                                last = steps
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onHoldMove(steps)
+                            }
                         }
-                    }
-                    onHoldEnd()
+                    } finally { onHoldEnd() }
                 }
             }
     ) {
@@ -430,10 +435,19 @@ class OpPainter(music: Typeface, private val label: Typeface?) {
                     labelPaint.textSkewX = if (op.style == TextStyle.EXPR || op.style == TextStyle.BOLD_EXPR) -0.22f else 0f
                     labelPaint.typeface = if (op.style == TextStyle.BOLD || op.style == TextStyle.BOLD_EXPR || op.style == TextStyle.TAB) bold else label
                     c.drawText(op.text, op.x, op.y, labelPaint)
+                    if (op.style == TextStyle.TAB) joinLine(c, op.text, op.x, op.y, labelPaint)
                 }
             }
         }
     }
+}
+
+/** Kräftiger Strich unter den Löchern, die zusammen klingen (-345), und in der Lücke des Zungenblocks (1_4). [x] = linker Rand der Schrift, [y] = Grundlinie. */
+internal fun joinLine(c: android.graphics.Canvas, text: String, x: Float, y: Float, paint: android.graphics.Paint) {
+    val r = com.nicedevelopments.vomblatt.harp.Grip.joined(text) ?: return
+    val from = x + paint.measureText(text, 0, r.first); val s = paint.textSize
+    val l = com.nicedevelopments.vomblatt.harp.Grip.line(text)
+    c.drawRect(from - s * l.wider, y + s * l.at, from + paint.measureText(text, r.first, r.last + 1) + s * l.wider, y + s * (l.at + l.thick), paint)
 }
 
 /**
@@ -454,12 +468,24 @@ fun tickAtX(layout: Layout, measure: Int, x: Float): Int {
     val length = slots.last().first.coerceAtLeast(1)
     slots.dropLast(1).minByOrNull { abs(it.second - x) }?.let { (t, sx) -> if (abs(sx - x) < layout.sp * 1.2f) return t }
     var best = 0; var bestD = Float.MAX_VALUE
-    for (t in 0 until length) {
-        val cx = cursorX(layout, measure, t.toFloat()) ?: continue
-        val d = abs(cx - x)
-        if (d < bestD) { bestD = d; best = t }
+    fun look(range: IntProgression) {
+        for (t in range) {
+            val d = abs((cursorX(layout, measure, t.toFloat()) ?: continue) - x)
+            if (d < bestD) { bestD = d; best = t }
+        }
     }
+    // erst grob, dann um die beste Stelle herum genau: Ein Takt hat über zehntausend Ticks
+    val coarse = com.nicedevelopments.vomblatt.model.TPQ / 24
+    look(0 until length step coarse)
+    look(maxOf(0, best - coarse)..minOf(length - 1, best + coarse) step 4)
     return best
+}
+
+/** Stelle zum Antippen: wie [tickAtX], am Zeilenende aber nie so spät, dass die Marke schon in der nächsten Zeile stünde. */
+fun tapTick(layout: Layout, measure: Int, x: Float): Int {
+    var t = tickAtX(layout, measure, x)
+    while (t > 0 && cursorAt(layout, measure, t.toFloat())?.measure != measure) t = maxOf(0, t - com.nicedevelopments.vomblatt.model.TPQ / 24)
+    return t
 }
 
 /** x-Position des Zeitbalkens aus Takt und Tick, auf der durchgehenden Bahn der Zeile ([ScorePath]). */

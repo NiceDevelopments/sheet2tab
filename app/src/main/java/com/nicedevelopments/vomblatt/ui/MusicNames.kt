@@ -1,7 +1,6 @@
 package com.nicedevelopments.vomblatt.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import com.nicedevelopments.vomblatt.R
 import com.nicedevelopments.vomblatt.model.NoteType
 import com.nicedevelopments.vomblatt.model.Pitch
@@ -23,8 +22,8 @@ object MusicNames {
         else -> STORED.indexOf(key.removeSuffix("-Dur")).takeIf { it >= 0 }?.let { (it - 7) to false }
     }
 
-    private val GERMANIC = setOf("de", "pl", "cs", "da", "nb", "no", "fi", "sv")
-    private val SOLFEGE = mapOf(
+    internal val GERMANIC = setOf("de", "pl", "cs", "da", "nb", "no", "fi", "sv")
+    internal val SOLFEGE = mapOf(
         "fr" to arrayOf("Do", "Ré", "Mi", "Fa", "Sol", "La", "Si"),
         "es" to arrayOf("Do", "Re", "Mi", "Fa", "Sol", "La", "Si"),
         "it" to arrayOf("Do", "Re", "Mi", "Fa", "Sol", "La", "Si"),
@@ -60,7 +59,8 @@ object MusicNames {
     /** Notenname ohne Oktave zu (Stammton, Vorzeichen). */
     fun note(t: Pair<Int, Int>, lang: String): String = when {
         lang in GERMANIC -> germanic(t.first, t.second, lang)
-        lang in SOLFEGE -> SOLFEGE.getValue(lang)[t.first] + accSymbol(t.second)
+        lang == "nl" -> dutch(t.first, t.second)
+        lang in SOLFEGE -> SOLFEGE.getValue(lang)[t.first] + accSymbol(t.second) + (if (lang == "ar" && t.second != 0) "\u200F" else "") // hält ♯ und ♭ links vom arabischen Namen
         else -> LETTERS[t.first] + accSymbol(t.second)
     }
 

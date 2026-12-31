@@ -21,7 +21,7 @@ data class PlayNote(
 )
 
 /** Kurzer Nebenton der Mundharmonika: [db] gegenüber dem Hauptton, [at] ms nach dessen Einsatz (negativ = davor), [ms] lang (0 = so lange wie der Hauptton). */
-data class Extra(val midi: Int, val db: Float, val at: Int, val ms: Int)
+data class Extra(val midi: Int, val db: Float, val at: Int, val ms: Int, /** Danach nicht abreißen, sondern ausblenden; Zeitmaß als Anteil an der Tonlänge. */ val fade: Float = 0f)
 
 /** Wie die Mundharmonika einen Ton spielt ([com.nicedevelopments.vomblatt.harp.Natural]). */
 data class Expr(
@@ -49,6 +49,12 @@ data class Expr(
     val overlapMs: Int = 0,
     /** Nach dem Rutschen setzt der neue Ton um so viele dB kräftiger ein und beruhigt sich dann. */
     val surge: Float = 0f,
+    /** Klangfarbe dieses Tons, mittlere und hohe Obertöne: 0..1, .5 = wie aufgenommen, beide 0 = aus. */
+    val hueA: Float = 0f, val hueB: Float = 0f,
+    /** Beimischung eines verwandten Klangs: Anteil an der Lautstärke, [mate] = welcher der beiden ([com.nicedevelopments.vomblatt.audio.HarmonicaBank.MATES]). */
+    val blend: Float = 0f, val mate: Int = 0,
+    /** Overblow oder Overdraw: eigene, dumpfere Aufnahme. */
+    val over: Boolean = false,
 )
 
 /**
@@ -69,6 +75,9 @@ class PlayedMeasure(
     val fullLength: Int = nPts.last(),
 ) {
     val notatedLength: Int get() = nPts.last()
+
+    /** Derselbe Takt, [by] Ticks früher. */
+    internal fun earlier(by: Int, most: Int = length) = PlayedMeasure(measureIndex, tick - by, minOf(length, most), beatTicks, nPts, pPts, lead, fullLength)
 
     private fun map(v: Int, from: IntArray, to: IntArray): Int {
         if (v <= from[0]) return to[0] + (v - from[0])
@@ -116,7 +125,11 @@ data class PlayPedal(val tick: Int, val type: PedalType)
 /** Ein Ton ([note] = Stelle in der Liste), der bei [at] per Haltebogen weiterklang; [goesOn] = Bogen führt noch weiter. */
 private class HeldTie(val note: Int, val at: Int, val goesOn: Boolean)
 
-class Performance(val notes: List<PlayNote>, val timeline: List<PlayedMeasure>, val pedals: List<PlayPedal> = emptyList(), val swing: Swing? = null) {
+class Performance(
+    val notes: List<PlayNote>, val timeline: List<PlayedMeasure>, val pedals: List<PlayPedal> = emptyList(), val swing: Swing? = null,
+    /** Hörprobe: Ab hier klingt das Stück bis zum Schluss aus; null = nein. */
+    val fadeFrom: Int? = null,
+) {
     val totalTicks: Int = timeline.lastOrNull()?.let { it.tick + it.length } ?: 0
 
     /** Notierter Takt und Position darin zu einem Zeitpunkt der Aufführung. */
@@ -152,6 +165,33 @@ class Performance(val notes: List<PlayNote>, val timeline: List<PlayedMeasure>, 
     fun tickAt(index: Int, notated: Int, near: Int = 0): Int {
         val pm = timeline.filter { it.measureIndex == index }.minByOrNull { kotlin.math.abs(it.tick - near) } ?: return 0
         return pm.tick + pm.toPlayed(notated.coerceIn(0, pm.notatedLength))
+    }
+
+    /**
+     * Nur Sheet2Tab, Hörprobe: die Takte [core], wie sie beim ersten Mal erklingen, Wiederholungen mitgespielt. Davor und danach kommt dazu, was in
+     * [bars] (ganze Zeilen) unmittelbar anschließt, und zum Ausblenden [fade] Ticks von dem, was danach käme. Die Zeit beginnt bei 0.
+     */
+    fun excerpt(core: IntRange, bars: IntRange = core, fade: Int = 0): Performance {
+        var first = timeline.indexOfFirst { it.measureIndex == core.first }
+        if (first < 0) return this
+        var last = first
+        while (timeline[last].measureIndex != core.last && last + 1 < timeline.size && timeline[last + 1].measureIndex in core) last++
+        while (first > 0 && timeline[first - 1].measureIndex.let { it == timeline[first].measureIndex - 1 && it in bars }) first--
+        while (last + 1 < timeline.size && timeline[last + 1].measureIndex.let { it == timeline[last].measureIndex + 1 && it in bars }) last++
+        val from = timeline[first].tick; val end = timeline[last].let { it.tick + it.length }
+        val to = minOf(end + fade, totalTicks)
+        while (last + 1 < timeline.size && timeline[last + 1].tick < to) last++
+        val cut = notes.filter { it.tick in from until to }.map { it.copy(tick = it.tick - from, length = minOf(it.length, to - it.tick)) }
+        // davor klingt nichts mehr: der erste Ton setzt neu an
+        val start = cut.map { if (it.tick == cut[0].tick) it.copy(expr = it.expr?.copy(glide = false, tied = false)) else it }
+        return Performance(start, timeline.subList(first, last + 1).map { it.earlier(from, to - it.tick) }, pedals.filter { it.tick in from until to }.map { it.copy(tick = it.tick - from) }, swing,
+            if (to > end) end - from else null)
+    }
+
+    /** Takte, die ganz zu hören sind, ohne das Ausblenden dahinter. */
+    val heard: IntRange get() {
+        val l = timeline.filter { fadeFrom == null || it.tick < fadeFrom }.map { it.measureIndex }
+        return if (l.isEmpty()) IntRange.EMPTY else l.first()..l.last()
     }
 
     /** Ende des ersten Erklingens eines notierten Takts. */

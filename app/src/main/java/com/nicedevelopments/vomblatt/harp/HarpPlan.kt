@@ -36,8 +36,12 @@ class HarpPlan(
     private fun reaches(octave: Int) = notes.isNotEmpty() && at(octave).missing * 2 <= notes.size
     val grips: List<Grip> = Harp.grips(
         notes, melody.notes.map { if (prefs.everywhere || it.stressed) it.chord else emptyList() }, rating, prefs.expressive,
-        if (melody.hasChords) prefs.level else 0,
-    )
+        if (melody.hasChords) prefs.level else 0, melody.harmonized,
+    ).let { all ->
+        // im selben Loch gezogen (-3'' → -3): Der Zug braucht den einzelnen Ton
+        fun pulls(a: Int, b: Int): Boolean { val x = all.getOrNull(a)?.way ?: return false; val y = all.getOrNull(b)?.way ?: return false; return x.hole == y.hole && x.draws == y.draws && x.midi != y.midi }
+        all.mapIndexed { i, g -> if (g.holes.size > 1 && (pulls(i - 1, i) || pulls(i, i + 1))) Grip(g.way, listOf(g.way!!.hole)) else g }
+    }
     /** Tonart der Harp als Tonklasse (0 = C). */
     val harpKey: Int = prefs.own ?: Math.floorMod(melody.tonic - Harp.root(rating.position), 12)
     /** Grundton, in dem das Lied auf dieser Harp klingt. */
@@ -85,7 +89,7 @@ class HarpPlan(
      * Was die Harp spielt: gleicher Ablauf wie [full] (Wiederholungen, Tempo), aber nur die Griffe der Melodie.
      * [natural]: Spielweise, [strong] kräftig wie im Blues.
      */
-    fun performance(full: Performance, natural: Natural = Natural.OFF, strong: Boolean = false): Performance {
+    fun performance(full: Performance, natural: Natural = Natural.OFF, strong: Boolean = false, tempo: Double = 100.0): Performance {
         val byMeasure = melody.notes.indices.groupBy { melody.notes[it].measure }
         val loud = full.notes.groupBy { it.chordId }
         val steps = ArrayList<Natural.Step>()
@@ -101,6 +105,6 @@ class HarpPlan(
             val ahead = swings && beat == TPQ / 2 && n.length >= 1
             steps.add(Natural.Step(start, stop, grips[i], velocity, n.chordId, n.stressed || ahead, ahead, swings && beat == 0 && n.length == 1.0))
         }
-        return Performance(Natural.notes(steps.sortedBy { it.start }, harpShift, natural, strong), full.timeline, swing = full.swing)
+        return Performance(Natural.notes(steps.sortedBy { it.start }, harpShift, natural, strong, tempo), full.timeline, swing = full.swing)
     }
 }

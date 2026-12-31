@@ -55,8 +55,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.nicedevelopments.vomblatt.R
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 
 /** Nur auf diesem Bildschirm: Scanner-Türkis mit Leuchten, auf leicht grünlich abgedunkeltem Foto. */
 private val SCAN_CYAN = androidx.compose.ui.graphics.Color(0xFF3CC8F5)
@@ -97,14 +95,14 @@ private class MarkCache {
                 at[2 * q] = x; at[2 * q + 1] = y
                 floatArrayOf(x - r, y - r, x + r, y - r, x + r, y - r, x + r, y + r, x + r, y + r, x - r, y + r, x - r, y + r, x - r, y - r).copyInto(f, 16 * q)
             }
-            Heads(row.toIntArray(), at, f, Array(row.size) { "N-%04d".format(row[it]) })
+            Heads(row.toIntArray(), at, f, Array(row.size) { "N-%04d".format(java.util.Locale.ROOT, row[it]) })
         }
         return Marks(lines, heads).also { key = now; made = it }
     }
 }
 
 @Composable
-fun RecognizeScreen(photo: File, progress: Progress?, overlay: Overlay?, error: String?, onBack: () -> Unit, onRetry: () -> Unit, pageLabel: String? = null) {
+fun RecognizeScreen(photo: File, progress: Progress?, overlay: Overlay?, error: String?, onBack: () -> Unit, onRetry: () -> Unit, otherLabel: Int, onOther: () -> Unit, pageLabel: String? = null) {
     val ink = LocalInk.current
     // Während der Erkennung soll sich das Display nicht abschalten
     val view = androidx.compose.ui.platform.LocalView.current
@@ -344,9 +342,14 @@ fun RecognizeScreen(photo: File, progress: Progress?, overlay: Overlay?, error: 
                 Spacer(Modifier.height(8.dp))
                 Text(error, style = Type.body, color = ink.ink2)
                 Spacer(Modifier.height(20.dp))
+                // Dasselbe Bild noch einmal zu lesen hilft nur, wenn es nicht am Bild lag (Speicher, unerwarteter Fehler)
+                val again = error in listOf(stringResource(R.string.err_memory), stringResource(R.string.err_generic), stringResource(R.string.err_generic_short))
+                if (again) PrimaryButton(stringResource(R.string.try_again), null, onRetry, Modifier.fillMaxWidth())
+                else PrimaryButton(stringResource(otherLabel), null, onOther, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PrimaryButton(stringResource(R.string.try_again), null, onRetry, Modifier.weight(1f))
-                    SecondaryButton(stringResource(R.string.cancel), null, onBack)
+                    if (again) SecondaryButton(stringResource(otherLabel), null, onOther, Modifier.weight(1f))
+                    SecondaryButton(stringResource(R.string.cancel), null, onBack, if (again) Modifier else Modifier.fillMaxWidth())
                 }
             } else {
                 Text(pageLabel?.let { stringResource(R.string.reading_notes_page, it) } ?: stringResource(R.string.reading_notes), style = Type.title, color = ink.ink)

@@ -91,12 +91,21 @@ class Library(context: Context) {
         }
     }
 
-    /** Korrekturen verwerfen – nach allen noch ausstehenden Speicherungen. */
-    fun resetLater(info: PieceInfo, done: (Score) -> Unit) {
+    /** Korrekturen verwerfen – nach allen noch ausstehenden Speicherungen. Der Titel bleibt, wie er in der Bibliothek steht. */
+    fun resetLater(info: PieceInfo, done: (Score, PieceInfo) -> Unit) {
         saver.launch {
-            runCatching { synchronized(writing) { resetEdits(info); loadScore(info) } }
-                .onFailure { android.util.Log.e("VomBlatt", "Zurücksetzen", it) }
-                .getOrNull()?.let { r -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { done(r) } }
+            runCatching {
+                synchronized(writing) {
+                    val title = readInfo(info.dir)?.title ?: info.title
+                    resetEdits(info)
+                    // auch die Angaben für die Liste (Tonart, Takte) zurücksetzen
+                    val plain = loadScore(info)
+                    // unveränderter Titel: nichts schreiben, sonst gälte ein Lied aus dem Liederbuch als geändert
+                    if (plain.title == title) plain to writeMeta(info.dir, plain, info.created, info.sourceW, info.sourceH)
+                    else plain.copy(title = title).let { it to saveScore(info, it) }
+                }
+            }.onFailure { android.util.Log.e("VomBlatt", "Zurücksetzen", it) }
+                .getOrNull()?.let { (s, i) -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { done(s, i) } }
         }
     }
 
@@ -148,6 +157,18 @@ class Library(context: Context) {
         File(dir, "meta.json").put(JSONObject().put("mode", song.mode).put("song", stamp).toString())
         writeMeta(dir, score, 0, 0, 0)
     }
+
+    /** Hat man an diesem Lied etwas geändert – Noten, Position, Lage oder Harmonika? */
+    private fun changed(dir: File): Boolean {
+        if (File(dir, "score.json").exists()) return true
+        val stamp = runCatching { JSONObject(File(dir, "meta.json").readText()) }.getOrNull()?.optString("song").orEmpty().split('|')
+        return stamp.size >= 5 && harp.changed(dir.name, stamp[stamp.size - 3].toIntOrNull(), stamp[stamp.size - 2].toIntOrNull() ?: 0)
+    }
+
+    private fun changedSongs(): List<File> = root.listFiles().orEmpty().filter { it.name.startsWith(Song.PREFIX) && changed(it) }
+
+    /** Gibt es etwas zu sichern? */
+    fun canBackup(): Boolean = list().isNotEmpty() || changedSongs().isNotEmpty()
 
     fun get(id: String): PieceInfo? = readInfo(File(root, id))
 
@@ -242,8 +263,9 @@ class Library(context: Context) {
     fun saveScore(info: PieceInfo, score: Score): PieceInfo {
         val edited = File(info.dir, "score.json")
         // Stand vor der ersten Korrektur festhalten (ältere Stücke): „Korrekturen verwerfen“ kehrt dorthin zurück
+        // (Lieder aus dem Liederbuch brauchen keinen: ihr Original steht in source.musicxml)
         val recognized = File(info.dir, RECOGNIZED)
-        if (!recognized.exists() && edited.exists()) edited.copyTo(recognized)
+        if (!info.fromSongbook && !recognized.exists() && edited.exists()) edited.copyTo(recognized)
         edited.put(ScoreJson.write(score))
         return writeMeta(info.dir, score, info.created, info.sourceW, info.sourceH)
     }
@@ -257,6 +279,8 @@ class Library(context: Context) {
     fun resetEdits(info: PieceInfo) {
         // Erkennungsergebnis samt Nachbearbeitung (Fingersätze, Akkordsymbole, Pedal, Tempo …) – nicht nur homrs MusicXML
         val recognized = File(info.dir, RECOGNIZED)
+        // Bis 0.1 hielt ein Lied hier den Stand nach der ersten Änderung fest statt das Original
+        if (info.fromSongbook) recognized.delete()
         if (recognized.exists()) {
             recognized.copyTo(File(info.dir, "score.json"), overwrite = true)
             // Stand aus einer Fassung ohne Liedtext: ihn beim nächsten Öffnen noch einmal lesen
@@ -287,6 +311,15 @@ class Library(context: Context) {
         if (parsed.measures.none { it.chords.isNotEmpty() }) throw ImportException("keine Noten")
         val id = "p" + System.currentTimeMillis().toString(36)
         val dir = File(root, id).apply { mkdirs() }
+        // Speicher voll, Foto nicht lesbar …: keinen halben Ordner zurücklassen, den die Bibliothek nie zeigt
+        try { return fill(dir, parsed, musicXml, photo, tempo, overlayJson, pedalsJson, hairpinsJson, text, notesPng, notesScale) }
+        catch (e: Throwable) { dir.deleteRecursively(); throw e }
+    }
+
+    private fun fill(
+        dir: File, parsed: Score, musicXml: String, photo: File?, tempo: Int?, overlayJson: String?, pedalsJson: String?, hairpinsJson: String?,
+        text: List<com.nicedevelopments.vomblatt.model.OcrText>, notesPng: File?, notesScale: Float,
+    ): PieceInfo {
         File(dir, "source.musicxml").writeText(musicXml)
         var w = 0; var h = 0
         var photoBmp: Bitmap? = null
@@ -603,7 +636,7 @@ class Library(context: Context) {
         java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(java.util.zip.ZipEntry(BACKUP_MARK)); zip.write("1".toByteArray()); zip.closeEntry()
             // aus dem Liederbuch nur, was selbst geändert wurde
-            for (p in list() + root.listFiles().orEmpty().filter { it.name.startsWith(Song.PREFIX) && File(it, "score.json").exists() }.mapNotNull { readInfo(it) }) {
+            for (p in list() + changedSongs().mapNotNull { readInfo(it) }) {
                 for (f in p.dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".tmp") }) {
                     zip.putNextEntry(java.util.zip.ZipEntry("${p.id}/${f.name}"))
                     f.inputStream().use { it.copyTo(zip) }
@@ -616,7 +649,7 @@ class Library(context: Context) {
         n
     }
 
-    /** Sicherung einspielen: fehlende Stücke kommen dazu, vorhandene bleiben unverändert. Liefert die Zahl der neuen. */
+    /** Sicherung einspielen: fehlende Stücke kommen dazu, vorhandene bleiben unverändert – außer Liedern, an denen man hier noch nichts geändert hat. Liefert die Zahl der neuen. */
     fun restore(input: InputStream): Int {
         val tmp = File(root.parentFile, "restore").apply { deleteRecursively(); mkdirs() }
         try {
@@ -635,7 +668,11 @@ class Library(context: Context) {
             var n = 0
             for (d in tmp.listFiles().orEmpty()) {
                 val target = File(root, d.name)
-                if (target.exists() || readInfo(d) == null) continue
+                if (readInfo(d) == null) continue
+                if (target.exists()) {
+                    if (!d.name.startsWith(Song.PREFIX) || changed(target)) continue
+                    synchronized(writing) { target.deleteRecursively(); harp.forget(d.name) }
+                }
                 File(d, HARP).takeIf { it.exists() }?.let { harp.load(d.name, it.readText().take(200)); it.delete() }
                 if (!d.renameTo(target)) { d.copyRecursively(target); d.deleteRecursively() }
                 n++

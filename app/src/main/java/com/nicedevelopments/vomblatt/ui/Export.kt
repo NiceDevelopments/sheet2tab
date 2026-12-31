@@ -33,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
@@ -183,9 +182,9 @@ private fun tabLegend(plan: com.nicedevelopments.vomblatt.harp.HarpPlan): String
     fun sample(pick: (com.nicedevelopments.vomblatt.harp.Way) -> Boolean) = ways.firstOrNull(pick)?.let { w -> signs.of(w).let { (a, b) -> "$a${w.hole}$b" } }
     val blow = stringResource(R.string.grip_blow); val draw = stringResource(R.string.grip_draw)
     return listOfNotNull(
-        sample { !it.draws && !it.over }?.let { "$it $blow" }, sample { it.draws && !it.over }?.let { "$it $draw" },
+        sample { !it.draws && !it.over }?.let { "${ltr(it)} $blow" }, sample { it.draws && !it.over }?.let { "${ltr(it)} $draw" },
         if (ways.any { it.depth > 0 }) "' " + stringResource(R.string.grip_bend_1) else null,
-        sample { it.over && !it.draws }?.let { "$it Overblow" }, sample { it.over && it.draws }?.let { "$it Overdraw" },
+        sample { it.over && !it.draws }?.let { "${ltr(it)} " + stringResource(R.string.overblow) }, sample { it.over && it.draws }?.let { "${ltr(it)} " + stringResource(R.string.overdraw) },
         if (plan.grips.any { it.blocked > 0 }) "_ " + stringResource(R.string.tongue_block) else null,
     ).joinToString(" · ")
 }
@@ -409,7 +408,7 @@ fun tabPdf(context: Context, sheet: com.nicedevelopments.vomblatt.harp.TabSheet,
                     if (b.volta > 0) c.drawText("${b.volta}.", x + lead + (if (b.repeatStart) 6f else 0f), base, small)
                     var cx = x + open(b)
                     for (cell in b.cells) {
-                        c.drawText(cell.tab, cx, base, tab)
+                        c.drawText(cell.tab, cx, base, tab); joinLine(c, cell.tab, cx, base - .5f, tab)
                         c.drawLine(cx, base + 5f, cx + (cell.length.coerceAtMost(4.0) * 11).toFloat().coerceAtLeast(3f), base + 5f, long)
                         cell.words.forEachIndexed { v, t -> c.drawText(t, cx, bottom + 11f + 12f * v, word) }
                         cx += cell(cell) * s

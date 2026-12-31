@@ -42,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,15 +101,13 @@ internal fun SettingSection(title: String?, first: Boolean = false) {
 
 private fun String.capital() = replaceFirstChar { it.titlecase() }
 
-/** Eine Einstellung: links der Name, rechts der gewählte Wert. Tippen klappt die Auswahl auf. */
+/** Eine Einstellung: links der Name, rechts der gewählte Wert, darunter in voller Breite eine kurze Erklärung [help]. Tippen klappt die Auswahl auf. */
 @Composable
-internal fun SettingRow(title: String, options: List<String>, selected: Int, sub: String? = null, short: List<String> = options, onPick: (Int) -> Unit) {
+internal fun SettingRow(title: String, options: List<String>, selected: Int, sub: String? = null, short: List<String> = options, help: String? = null, onPick: (Int) -> Unit) {
     val ink = LocalInk.current
     var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 56.dp).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, style = Type.body.capped(1.2f), color = ink.ink)
             if (sub != null) Text(sub, style = Type.label, color = ink.ink2, modifier = Modifier.padding(top = 2.dp))
@@ -132,6 +129,8 @@ internal fun SettingRow(title: String, options: List<String>, selected: Int, sub
                 }
             }
         }
+    }
+        if (help != null) Text(help, style = Type.label, color = ink.ink2, modifier = Modifier.padding(bottom = 10.dp))
     }
 }
 
@@ -162,12 +161,12 @@ private fun signsText(s: Signs): String {
     val rows = listOf("4" to R.string.grip_blow, "-4" to R.string.grip_draw, "-4'" to R.string.tab_signs_bend)
     return rows.map { (tab, what) ->
         val way = remember(tab) { Harp.WAYS.values.flatten().first { it.tab == tab } }
-        Grip(way, listOf(way.hole)).text(s) + " " + stringResource(what)
+        Grip(way, listOf(way.hole)).text(s).let(::ltr) + " " + stringResource(what)
     }.joinToString(" · ")
 }
 
 /**
- * Einstellungen der App. Auch aus einem Stück heraus zu öffnen: [onChanged] meldet jede Änderung, [song] ist der Stil des offenen Lieds.
+ * Einstellungen der App. Auch aus einem Stück heraus zu öffnen: [onChanged] meldet jede Änderung.
  * Sicherung und Lizenzen gibt es nur in der Bibliothek (sonst null).
  */
 @Composable
@@ -179,11 +178,11 @@ internal fun SettingsDialog(
     canBackup: Boolean = false,
     onBackup: () -> Unit = {},
     onRestore: (() -> Unit)? = null,
-    song: String = "",
     onChanged: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
     val app = remember { context.getSharedPreferences("app", Context.MODE_PRIVATE) }
     val store = remember { HarpStore(context) }
     var harp by remember { mutableStateOf(store.load()) }
@@ -192,9 +191,7 @@ internal fun SettingsDialog(
     var countIn by remember { mutableStateOf(app.getBoolean("countIn", true)) }
     var songbook by remember { mutableStateOf(app.getBoolean("songbook", true)) }
     var top by remember { mutableStateOf(store.holesOnTop) }
-    var playStyle by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
-    if (playStyle) { PlayStyleDialog(song, onChanged) { playStyle = false }; return }
     @Composable fun text(vararg ids: Int) = ids.map { stringResource(it) }
 
     SettingsPage(stringResource(R.string.settings), onClose, scroll) {
@@ -203,18 +200,23 @@ internal fun SettingsDialog(
         SettingRow(stringResource(R.string.settings_bars_per_line), text(R.string.settings_always_2, R.string.settings_2_or_3), bars) { bars = it; app.edit().putInt("lineMode", it).apply(); onChanged() }
         SettingRow(
             stringResource(R.string.tab_signs), Signs.entries.map { signsText(it) }, Signs.entries.indexOf(harp.signs), sub = signsText(harp.signs),
-            short = Signs.entries.map { s -> listOf("4", "-4").joinToString("  ") { t -> Harp.WAYS.values.flatten().first { it.tab == t }.let { Grip(it, listOf(it.hole)).text(s) } } },
+            short = Signs.entries.map { s -> listOf("4", "-4").joinToString("  ") { t -> Harp.WAYS.values.flatten().first { it.tab == t }.let { Grip(it, listOf(it.hole)).text(s) } }.let(::ltr) },
         ) { set(harp.copy(signs = Signs.entries[it])) }
         SettingRow(stringResource(R.string.hole_row), text(R.string.hole_row_middle, R.string.hole_row_top), if (top) 1 else 0) { top = it == 1; store.holesOnTop = top; onChanged() }
 
         SettingSection(stringResource(R.string.set_harmonica))
-        SettingLink(stringResource(R.string.set_sound_style), stringResource(harmonicaName(store.style.sound))) { playStyle = true }
-        SettingRow(stringResource(R.string.harp_prefer), text(R.string.harp_easy, R.string.harp_expressive), if (harp.expressive) 1 else 0) { set(harp.copy(expressive = it == 1)) }
-        SettingRow(stringResource(R.string.rate_for), text(R.string.rate_for_song, R.string.rate_for_improvising), if (harp.improvise) 1 else 0) { set(harp.copy(improvise = it == 1)) }
-        SettingRow(stringResource(R.string.harp_chords), text(R.string.harp_level_0, R.string.harp_level_1, R.string.harp_level_2, R.string.harp_level_3, R.string.harp_level_4), harp.level.coerceIn(0, 4)) { set(harp.copy(level = it)) }
-        if (harp.level > 0) SettingRow(stringResource(R.string.harp_chords_where), text(R.string.harp_where_stressed, R.string.harp_where_all), if (harp.everywhere) 1 else 0) { set(harp.copy(everywhere = it == 1)) }
+        SettingRow(stringResource(R.string.harp_prefer), text(R.string.harp_easy, R.string.harp_expressive), if (harp.expressive) 1 else 0, help = stringResource(R.string.help_prefer)) { set(harp.copy(expressive = it == 1)) }
+        SettingRow(stringResource(R.string.rate_for), text(R.string.rate_for_song, R.string.rate_for_improvising), if (harp.improvise) 1 else 0, help = stringResource(R.string.help_rate)) { set(harp.copy(improvise = it == 1)) }
+        SettingRow(stringResource(R.string.harp_chords), text(R.string.harp_level_0, R.string.harp_level_1, R.string.harp_level_2, R.string.harp_level_3, R.string.harp_level_4), harp.level.coerceIn(0, 4), help = stringResource(R.string.help_chords)) { set(harp.copy(level = it)) }
+        if (harp.level > 0) SettingRow(stringResource(R.string.harp_chords_where), text(R.string.harp_where_stressed, R.string.harp_where_all), if (harp.everywhere) 1 else 0, help = stringResource(R.string.help_where)) { set(harp.copy(everywhere = it == 1)) }
 
         SettingSection(stringResource(R.string.set_general))
+        // jede Sprache mit ihrem eigenen Namen: So findet auch zurück, wer versehentlich umgestellt hat
+        val language = AppLanguage.chosen(context)
+        SettingRow(
+            stringResource(R.string.set_language), listOf(stringResource(R.string.set_language_system)) + AppLanguage.ALL.map { it.second },
+            AppLanguage.ALL.indexOfFirst { it.first == language } + 1,
+        ) { i -> activity?.let { AppLanguage.choose(it, AppLanguage.ALL.getOrNull(i - 1)?.first) } }
         OnOffRow(stringResource(R.string.count_in), countIn) { countIn = it; app.edit().putBoolean("countIn", it).apply(); onChanged() }
         OnOffRow(stringResource(R.string.show_songbook), songbook) { songbook = it; app.edit().putBoolean("songbook", it).apply(); onChanged() }
 

@@ -8,9 +8,9 @@ import android.media.MediaFormat
 import java.nio.ByteOrder
 
 /**
- * Klänge der Mundharmonika. „standard“ ist die abgenommene Aufnahme (Hohner Special 20 in C, CC0): acht einzeln gespielte Töne, dazwischen
- * wird umgestimmt; lange Töne laufen im gehaltenen Teil in einer Schleife weiter. Die übrigen liegen fertig aufbereitet in
- * assets/harmonica/<name> (tools/build_harmonica_sets.py, alle CC0), ihre Schleifen in sets.txt.
+ * Klang der Mundharmonika: die abgenommene Aufnahme (Hohner Special 20 in C, CC0), der einzige der App. Acht einzeln
+ * gespielte Töne, dazwischen wird umgestimmt; lange Töne laufen im gehaltenen Teil in einer Schleife weiter. Ganz leise beigemischt werden
+ * zwei verwandte Aufnahmen ([MATES], assets/harmonica/<name>, tools/build_harmonica_sets.py, CC0), ihre Schleifen in sets.txt.
  */
 class HarmonicaBank(private val context: Context) {
 
@@ -18,17 +18,21 @@ class HarmonicaBank(private val context: Context) {
     class Tone(val sample: Sample, val cents: Double, val skip: Double)
     class Set(val name: String, val tones: Map<Int, Tone>) {
         fun near(midi: Int): Tone = tones.getValue(tones.keys.minBy { kotlin.math.abs(it - midi) })
-        /** Schon mit Vibrato aufgenommen – kein zweites darüber. */
-        val shakes get() = name == "vib" || name == "hand"
+        /** Zwei verwandte Klänge zum leisen Beimischen; kommen nach dem Klang selbst. */
+        @Volatile var mates: List<Set> = emptyList()
     }
 
     /** Gebogene Töne kommen erst nach dem Klang selbst, damit das Abspielen nicht auf sie wartet. */
     @Volatile private var bends: Map<Int, Tone>? = null
     /** Gezogener (heruntergebogener) Ton: von Entwickler auf Harmonikas in G, C und F# eingespielt, zusammen fast jeder Halbton von 56 bis 94 (tools/build_bent.py). */
     fun nearBent(midi: Int): Tone? = bends?.let { b -> b.getValue(b.keys.minBy { kotlin.math.abs(it - midi) }) }
+    /** Overblow oder Overdraw, der [midi] am nächsten liegt. */
+    fun nearOver(midi: Int): Tone? = overs?.let { o -> o.getValue(o.keys.minBy { kotlin.math.abs(it - midi) }) }
+    @Volatile private var overs: Map<Int, Tone>? = null
     private val bendsStarted = java.util.concurrent.atomic.AtomicBoolean()
     private fun loadBends() {
         if (bendsStarted.compareAndSet(false, true)) kotlin.concurrent.thread(name = "bends") {
+            runCatching { overs = tones("over") }.onFailure { android.util.Log.e("VomBlatt", "Overblows", it) }
             runCatching { bends = tones("bent") }.onFailure { android.util.Log.e("VomBlatt", "Bendings", it) }
         }
     }
@@ -38,32 +42,25 @@ class HarmonicaBank(private val context: Context) {
         context.assets.open("harmonica/sets.txt").bufferedReader().useLines { all -> all.filter { it.isNotBlank() }.map { l -> l.split(' ').let { Row(it[0], it[1].toInt(), it[2].toDouble(), it[3].toInt(), it[4].toInt()) } }.toList() }
     }
 
-    /** Was gerade klingt; gewechselt wird erst, wenn alles geladen ist. */
+    /** Der Klang, sobald er geladen ist. */
     @Volatile var current: Set? = null
         private set
-    @Volatile private var wanted = DEFAULT
-    private val cache = LinkedHashMap<String, Set>()
 
-    /** Klang [name] laden und ab dem nächsten Ton spielen (blockierend, im Hintergrund aufrufen). */
-    fun use(name: String) { wanted = name; load() }
-
-    fun load() { synchronized(cache) {
-        val name = wanted
-        if (current?.name == name) return
-        val s = cache[name] ?: runCatching { read(name) }.onFailure { android.util.Log.e("VomBlatt", "Mundharmonika $name", it) }.getOrNull() ?: if (current == null && name != STANDARD) read(STANDARD) else return
-        cache.remove(name); cache[name] = s; current = s
-        // zum Vergleichen bleiben die letzten drei im Speicher
-        while (cache.size > 3) cache.remove(cache.keys.first())
+    /** Laden (blockierend, im Hintergrund aufrufen); Bendings und Beimischung folgen von selbst. */
+    @Synchronized fun load() {
+        if (current != null) return
+        val s = Set(STANDARD, TUNE.mapValues { (m, c) -> Tone(looped(decode("harmonica/$m.flac", m)), c, .12) })
+        current = s
         loadBends()
-    } }
-
-    private fun read(name: String): Set {
-        return if (name == STANDARD) Set(name, TUNE.mapValues { (m, c) -> Tone(looped(decode("harmonica/$m.flac", m)), c, .12) }) else Set(name, tones(name))
+        kotlin.concurrent.thread(name = "mates") {
+            s.mates = MATES.mapNotNull { m -> runCatching { Set(m, tones(m)) }.onFailure { android.util.Log.e("VomBlatt", "Mundharmonika $m", it) }.getOrNull() }
+        }
     }
 
     private fun tones(name: String): Map<Int, Tone> = rows.filter { it.set == name }.ifEmpty { error("unbekannt") }.associate { r ->
             val s = decode("harmonica/$name/${r.midi}.ogg", r.midi)
-            r.midi to Tone(if (r.to + 1 < s.frames) Sample(s.data, s.frames, r.midi, loopStart = r.from, loopEnd = r.to) else s, r.cents, .06)
+            val l = loopIn(r.from, r.to, s.frames)
+            r.midi to Tone(Sample(s.data, s.frames, r.midi, loopStart = l.first, loopEnd = l.last), r.cents, .06)
         }
 
     /** Schleifenende in den Schleifenanfang überblenden: der Rücksprung ist dann nicht zu hören. */
@@ -84,12 +81,12 @@ class HarmonicaBank(private val context: Context) {
 
     companion object {
         const val STANDARD = "standard"
-        /** Ab Werk: Hohner MS. */
-        const val DEFAULT = "bluesharp"
-        /** Reihenfolge der Auswahl. */
-        val NAMES = listOf(STANDARD, "vib", "strong", "hand", "leeoskar", "silverstar", "bluesharp", "old", "chromatic")
+        /** Die im Obertonaufbau ähnlichsten Aufnahmen ohne eigenes Vibrato (gemessen, capture/umbau/klangnah.py). */
+        val MATES = listOf("leeoskar", "old")
         /** Aufgenommene Töne (C-Harp, Löcher 1, 2, 3, 4, 5, 6, 7, 8 geblasen) und ihre Verstimmung in Cent. */
         val TUNE = sortedMapOf(60 to -4.0, 64 to -3.0, 67 to -8.0, 72 to 6.0, 76 to -3.0, 79 to 8.0, 84 to 6.0, 88 to 23.0)
+        /** Beim Packen fehlen manchen Aufnahmen am Ende ein paar Frames: Die ganze Schleife rückt dann so weit vor, dass sie hineinpasst (sonst läuft ein lang gezogener Ton über das Ende hinaus und die App stürzt ab). */
+        fun loopIn(from: Int, to: Int, frames: Int): IntRange { val d = (to + 2 - frames).coerceAtLeast(0); return from - d..to - d }
         /** Aufnahme, die einem MIDI-Ton am nächsten liegt. */
         fun rootFor(midi: Int): Int = TUNE.keys.minBy { kotlin.math.abs(it - midi) }
         private const val LOOP_FROM = 1.2; private const val LOOP_TO = 3.0; private const val LOOP_FADE = 0.12

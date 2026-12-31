@@ -74,8 +74,6 @@ import com.nicedevelopments.vomblatt.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.nicedevelopments.vomblatt.R
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.outlined.WorkspacePremium
 
 @Composable
@@ -89,6 +87,7 @@ fun LibraryScreen(
     onGallery: () -> Unit,
     onImportXml: () -> Unit,
     onImportPdf: () -> Unit,
+    canBackup: () -> Boolean,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
     onLicenses: () -> Unit,
@@ -98,7 +97,7 @@ fun LibraryScreen(
 ) {
     val ink = LocalInk.current
     var menu by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(AppLanguage.reopen.also { AppLanguage.reopen = false }) }
     var moreApps by remember { mutableStateOf(false) }
     // Auswahlmodus (Stück gedrückt halten): IDs der angekreuzten Stücke, null = aus
     var selection by remember { mutableStateOf<Set<String>?>(null) }
@@ -142,11 +141,6 @@ fun LibraryScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         AppLogo(215.dp) // S so groß wie im NoteScan-Kopf
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (pieces.isEmpty()) stringResource(R.string.library_empty_count) else pluralStringResource(R.plurals.pieces, pieces.size, pieces.size),
-                            style = Type.label, color = ink.ink2,
-                        )
                     }
                     Box {
                         IconAction(Icons.Outlined.MoreVert, stringResource(R.string.more_actions), { menu = true })
@@ -235,7 +229,7 @@ fun LibraryScreen(
         dark, onDark,
         onLicenses = { settings = false; onLicenses() },
         pro = pro,
-        canBackup = pieces.isNotEmpty(),
+        canBackup = remember { canBackup() },
         onBackup = { settings = false; onBackup() },
         onRestore = { settings = false; onRestore() },
         onChanged = { songbook = appPrefs.getBoolean("songbook", true) },
@@ -353,6 +347,8 @@ private fun MoreAppsDialog(onClose: () -> Unit) {
     val apps = listOf(
         App("Harmonica Cheatsheet", R.string.app_harmonica_desc, R.drawable.app_cheatsheet, "com.nicedevelopments.cheatsheet"),
         App("HarmoniChords", R.string.app_harmonichords_desc, R.drawable.app_harmonichords, "com.nicedevelopments.harmonichords"),
+        // sagt den Unterschied gleich mit: dieselbe Erkennung, aber das ganze Blatt statt der Melodie
+        App("NoteScan", R.string.app_notescan_desc, R.drawable.app_notescan, "com.nicedevelopments.vomblatt"),
     )
     AlertDialog(
         onDismissRequest = onClose,

@@ -16,6 +16,10 @@ data class Song(
     val position: Int?, val octave: Int,
     /** „blues“ = kräftige Spielweise; sonst leer. */
     val style: String = "",
+    /** Neu und noch nicht angehört: in der Testfassung rot. */
+    val fresh: Boolean = false,
+    /** Ohne Premium: null = ganz zu haben, sonst nur diese Takte (Hörprobe). */
+    val hear: IntRange? = null,
 ) {
     /** Womit die App das Lied von sich aus begleitet – Mundharmonika allein klingt schnell quäkig. */
     val band: com.nicedevelopments.vomblatt.model.Instrument get() =
@@ -25,6 +29,10 @@ data class Song(
     companion object {
         /** Stücke mit dieser Kennung gehören dem Liederbuch, nicht der eigenen Bibliothek. */
         const val PREFIX = "song-"
+        /** Alle Lieder bleiben auf der C-Harmonika, auch in einer anderen Position: Dann wandert die Tonart mit. */
+        const val HARMONICA = 0
+        /** [Song.style]: kräftige Spielweise (tiefer angezogen, Zungenschlag, mehr Vibrato). */
+        const val BLUES = "blues"
     }
 }
 
@@ -34,10 +42,15 @@ object Songbook {
 
     fun load(context: Context): List<Song> = read(
         context.assets.open("songbook/index.json").bufferedReader().use { it.readText() },
-        context.resources.getString(com.nicedevelopments.vomblatt.R.string.lang), countries(context), LocalDate.now().year,
+        context.resources.getString(com.nicedevelopments.vomblatt.R.string.lang), countries(context),
+        // die Testfassung zeigt auch Lieder, die erst 2027 frei werden
+        if (com.nicedevelopments.vomblatt.BuildConfig.DEBUG) maxOf(2027, LocalDate.now().year) else LocalDate.now().year,
     )
 
     fun xml(context: Context, song: Song): String = context.assets.open("songbook/${song.id}.musicxml").bufferedReader().use { it.readText() }
+
+    /** Ohne Premium ([locked]): erst alles, was ganz zu haben ist, darunter die Hörproben – sonst hat man überall Schlösser. */
+    fun freeFirst(songs: List<Song>, locked: Boolean): List<Song> = if (locked) songs.sortedBy { it.hear != null } else songs
 
     /** Alphabetisch nach dem angezeigten Titel, Wort für Wort („Carol of …“ vor „Carolina“); Satzzeichen zählen nicht. */
     private fun sorted(songs: List<Song>, lang: String): List<Song> {
@@ -57,9 +70,9 @@ object Songbook {
             o.optInt("from") <= year && (not == null || countries.all { not.optInt(it) <= year })
         }.map { o ->
             Song(
-                o.getString("id"), if (lang == "de") o.optString("de").ifEmpty { o.getString("title") } else o.getString("title"), o.getString("area"),
+                o.getString("id"), o.optJSONObject("t")?.optString(lang).orEmpty().ifEmpty { o.getString("title") }, o.getString("area"),
                 listOf(o.optString("by"), if (o.has("year")) o.getInt("year").toString() else "").filter { it.isNotEmpty() }.joinToString(" · "),
-                o.getString("mode"), if (o.has("pos")) o.getInt("pos") else null, o.optInt("oct"), o.optString("style"),
+                o.getString("mode"), if (o.has("pos")) o.getInt("pos") else null, o.optInt("oct"), o.optString("style"), o.optBoolean("new"), if (o.optBoolean("free")) null else o.getJSONArray("hear").let { it.getInt(0)..it.getInt(1) },
             )
         }, lang)
     }
@@ -67,7 +80,7 @@ object Songbook {
     /** Wo das Handy gerade ist: Netz, SIM-Karte, eingestellte Region. */
     private fun countries(context: Context): Set<String> {
         val t = context.getSystemService(android.telephony.TelephonyManager::class.java)
-        return listOf(runCatching { t?.networkCountryIso }.getOrNull(), runCatching { t?.simCountryIso }.getOrNull(), Locale.getDefault().country)
+        return listOf(runCatching { t?.networkCountryIso }.getOrNull(), runCatching { t?.simCountryIso }.getOrNull(), com.nicedevelopments.vomblatt.ui.AppLanguage.systemLocale(context).country)
             .mapNotNull { it?.uppercase(Locale.ROOT)?.ifEmpty { null } }.toSet()
     }
 }

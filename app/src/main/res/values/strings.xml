@@ -14,14 +14,10 @@
     <string name="more_apps">More from Nice Developments</string>
     <string name="app_harmonica_desc">Find the right holes in any key, instantly.</string>
     <string name="app_harmonichords_desc">Open a song and watch its chords play along.</string>
+    <string name="app_notescan_desc">For piano music: plays the whole page, and you can mute either hand to practise. Sheet2Tab plays only the melody.</string>
     <string name="see_in_store">View on Google Play</string>
 
     <!-- Bibliothek -->
-    <string name="library_empty_count">No pieces yet</string>
-    <plurals name="pieces">
-        <item quantity="one">%d piece</item>
-        <item quantity="other">%d pieces</item>
-    </plurals>
     <string name="menu_open_pdf">Open PDF file</string>
     <string name="menu_open_musicxml">Open MusicXML file</string>
     <string name="take_photo">Photograph sheet music</string>
@@ -58,7 +54,7 @@
     <string name="view_photo">Photo</string>
     <string name="rename">Rename</string>
     <string name="discard_edits">Discard corrections</string>
-    <string name="discard_body">All corrections to this piece will be undone. The recognized notes and chord symbols return as they were after scanning.</string>
+    <string name="discard_body">All changes to this piece will be undone, including title and key.</string>
     <string name="discard">Discard</string>
     <string name="show_original_photo">Show original photo</string>
     <string name="brighten_photo">Brighten photo</string>
@@ -73,7 +69,7 @@
     <string name="rename_title">Rename piece</string>
     <string name="save">Save</string>
     <string name="delete_title">Delete “%1$s”?</string>
-    <string name="delete_body">Photo, recognized notes and corrections will be removed.</string>
+    <string name="delete_body">The piece and all corrections will be deleted.</string>
     <string name="delete">Delete</string>
     <string name="keep">Keep</string>
     <string name="pause">Pause</string>
@@ -233,7 +229,7 @@
     <string name="harp_original">%1$s (original)</string>
     <string name="harp_chords">Chords</string>
     <string name="harp_level_0">Single notes</string>
-    <string name="harp_level_1">Neighbouring holes</string>
+    <string name="harp_level_1">Neighboring holes</string>
     <string name="harp_level_2">Tongue block, 1 hole</string>
     <string name="harp_level_3">Tongue block, 2 holes</string>
     <string name="harp_level_4">Tongue block, 3 holes</string>
@@ -289,7 +285,7 @@
     <string name="pro_buy_noprice">Unlock</string>
     <string name="pro_restore">Restore purchase</string>
     <string name="pro_later">Not now</string>
-    <string name="pro_unavailable">The purchase is only available through Google Play.</string>
+    <string name="pro_unavailable">Google Play can’t be reached right now. Check your internet connection.</string>
     <string name="pro_none_found">No purchase found for this Google account.</string>
     <string name="sound_piano">Piano</string>
     <string name="sound_steel">Steel-string guitar</string>
@@ -333,7 +329,10 @@
     <string name="lic_electric_title">Electric guitar sound</string>
     <string name="lic_electric">Electric guitars from Guitar-TECHS by H. Pedroza, W. Abreu, R. M. Corey, I. R. Roman (CC BY 4.0), adapted for this app.</string>
     <string name="pro_title">Premium</string>
-    <string name="pro_lead">One-time purchase, no subscription. Taking photos, tabs and playback stay free.</string>
+    <string name="pro_lead">One-time purchase, no subscription. Photographing one page, tabs and playback stay free.</string>
+    <string name="pro_f_songs">Every song in the songbook</string>
+    <string name="try_count">Free try %1$d of %2$d</string>
+    <string name="preview_more">Unlock the full song</string>
     <string name="pro_f_sound">26 instruments instead of harmonica only</string>
     <string name="pro_f_band">Accompaniment with chords and bass</string>
     <string name="pro_f_climb">Speed trainer: start slow, faster every round</string>
@@ -359,36 +358,27 @@
     <string name="songs_classic">Classical</string>
     <string name="songs_world">World &amp; Party</string>
     <string name="songs_xmas">Christmas</string>
-    <string name="play_style">Harmonica sound</string>
-    <string name="hs_standard">Hohner Special 20</string>
-    <string name="hs_vib">Special 20 with vibrato</string>
-    <string name="hs_strong">Special 20, strong</string>
-    <string name="hs_hand">Special 20, hand vibrato</string>
-    <string name="hs_leeoskar">Lee Oskar</string>
-    <string name="hs_silverstar">Hohner Silver Star</string>
-    <string name="hs_bluesharp">Hohner MS</string>
-    <string name="hs_old">Old harmonica</string>
-    <string name="hs_chromatic">Chromatic harmonica</string>
-    <string name="demo_play">Sample tune</string>
-    <string name="demo_stop">Stop</string>
-    <string name="natural">Playing style</string>
-    <string name="natural_bends">Smooth bends</string>
-    <string name="natural_scoop">Scoop up into notes</string>
-    <string name="natural_slide">Slide between holes</string>
-    <string name="natural_leak">Neighbouring hole leaks in</string>
-    <string name="natural_vibrato">Vibrato on long notes</string>
-    <string name="natural_alive">Small variations in volume and timing</string>
     <string name="show_songbook">Show songbook</string>
     <string name="harp_chords_where">When to play chords</string>
-    <string name="natural_swell">Swell and fade notes</string>
     <string name="set_display">Display</string>
-    <string name="set_theme">Colour theme</string>
+    <string name="set_theme">Color theme</string>
     <string name="set_light">Light</string>
     <string name="set_dark">Dark</string>
     <string name="set_harmonica">Harmonica</string>
-    <string name="set_sound_style">Sound and playing style</string>
     <string name="set_general">General</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <string name="set_model">Model</string>
+    <string name="overblow">overblow</string>
+    <string name="overdraw">overdraw</string>
+    <string name="set_language">Language</string>
+    <string name="set_language_system">Follow system</string>
+    <string name="photo_again">Take a new photo</string>
+    <string name="pick_other">Choose another image</string>
+    <string name="first_page_only">Read the first page only</string>
+    <string name="band_short">Accompani\u00ADment</string>
+    <string name="pro_pending">The payment is still being processed. Premium unlocks once it’s complete.</string>
+    <string name="help_prefer">Easy: as few difficult notes as possible. Expressive: more bends and a bluesier sound.</string>
+    <string name="help_rate">The song: the position that suits its notes. Improvising: the position that suits its key.</string>
+    <string name="help_chords">Which holes sound along with the melody. In a tongue block, the tongue covers the holes in between.</string>
+    <string name="help_where">When stressed: only on long and accented notes.</string>
 </resources>

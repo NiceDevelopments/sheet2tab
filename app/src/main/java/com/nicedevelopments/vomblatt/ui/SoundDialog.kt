@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -95,12 +94,11 @@ private val GROUPS = listOf(
  * [melody] = false: Melodie stumm, man spielt selbst zur Begleitung. Wirkt sofort, auch beim Abspielen.
  */
 @Composable
-fun SoundDialog(sounds: Sounds, melody: Boolean, hasChords: Boolean, onChange: (Sounds) -> Unit, onMelody: (Boolean) -> Unit, onHarmonica: () -> Unit, onClose: () -> Unit) {
+fun SoundDialog(sounds: Sounds, melody: Boolean, hasChords: Boolean, onChange: (Sounds) -> Unit, onMelody: (Boolean) -> Unit, onClose: () -> Unit) {
     val ink = LocalInk.current
     // offen: null = Übersicht, false = Instrument der Melodie, true = Begleitung
     var open by remember { mutableStateOf<Boolean?>(null) }
     val band = open
-    val harmonica = stringResource(harmonicaName(HarpStore(androidx.compose.ui.platform.LocalContext.current).style.sound))
     AlertDialog(
         onDismissRequest = { if (open != null) open = null else onClose() },
         title = {
@@ -131,7 +129,6 @@ fun SoundDialog(sounds: Sounds, melody: Boolean, hasChords: Boolean, onChange: (
                 }
             } else Column(Modifier.verticalScroll(rememberScrollState())) {
                 Choice(stringResource(R.string.melody), stringResource(if (melody) sounds.right.label else R.string.accompaniment_off)) { open = false }
-                if (melody && sounds.right == Instrument.HARMONICA) Choice(stringResource(R.string.play_style), harmonica) { onHarmonica() }
                 if (hasChords) Choice(stringResource(R.string.accompaniment), sounds.band?.let { stringResource(it.label) } ?: stringResource(R.string.accompaniment_off)) { open = true }
                 if (hasChords && sounds.band != null) {
                     val broken = stringResource(R.string.accompaniment_broken); val full = stringResource(R.string.accompaniment_full)

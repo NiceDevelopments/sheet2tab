@@ -60,7 +60,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.compose.ui.res.stringResource
+import com.nicedevelopments.vomblatt.ui.stringResource
 
 sealed interface Screen {
     data object Library : Screen
@@ -87,6 +87,28 @@ class MainActivity : ComponentActivity() {
         }
         // nur Dateien, die andere Apps ausdrücklich freigeben – keine Pfade in den eigenen App-Speicher
         incoming.value = uris.filter { it.scheme == "content" && it.authority != "$packageName.files" }
+    }
+
+    // Sprachwahl vor Android 13; danach macht das System alles
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.nicedevelopments.vomblatt.ui.AppLanguage.override(base)?.let(::applyOverrideConfiguration)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        com.nicedevelopments.vomblatt.ui.AppLanguage.refresh(applicationContext)
+    }
+
+    // Käufe bei jedem Öffnen mit Play abgleichen, nicht erst auf der Premium-Seite
+    override fun onStart() {
+        super.onStart()
+        (application as VomBlattApp).pro.start()
+    }
+
+    override fun onDestroy() {
+        (application as VomBlattApp).pro.forget()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -167,7 +189,7 @@ class MainActivity : ComponentActivity() {
         fun refresh() { pieces = app.library.list() }
 
         // Liederbuch: Suche, Bereich und Stelle in der Liste bleiben, während man ein Lied spielt
-        val songs = remember { runCatching { com.nicedevelopments.vomblatt.data.Songbook.load(this) }.onFailure { android.util.Log.e("VomBlatt", "Liederbuch", it) }.getOrDefault(emptyList()) }
+        val songs = remember(stringResource(R.string.lang)) { runCatching { com.nicedevelopments.vomblatt.data.Songbook.load(this) }.onFailure { android.util.Log.e("VomBlatt", "Liederbuch", it) }.getOrDefault(emptyList()) }
         val songsState = com.nicedevelopments.vomblatt.ui.rememberSongbookState()
         fun openSong(song: com.nicedevelopments.vomblatt.data.Song) = scope.launch {
             val info = withContext(Dispatchers.IO) {
@@ -246,6 +268,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         var lastPhotos by remember { mutableStateOf<List<File>>(emptyList()) }
+        // Woher sie kamen – danach richtet sich der Knopf, wenn das Lesen scheitert
+        var origin by remember { mutableStateOf(R.string.photo_again) }
+        fun read(photos: List<File>, from: Int) { lastPhotos = photos; origin = from; startRecognition(photos) }
 
         fun newCaptureFile(): File = File(cacheDir, "capture").apply { mkdirs() }.let { File(it, "blatt_${System.currentTimeMillis()}.jpg") }
 
@@ -254,14 +279,19 @@ class MainActivity : ComponentActivity() {
             val stamp = System.currentTimeMillis()
             val files = withContext(Dispatchers.IO) {
                 val dir = File(cacheDir, "capture").apply { mkdirs() }
-                uris.mapIndexedNotNull { i, uri ->
+                uris.mapIndexed { i, uri ->
                     runCatching { File(dir, "blatt_${stamp}_$i.jpg").also { f -> contentResolver.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } } } }.getOrNull()
                 }
+            }.let { all ->
+                // nicht ladbare Bilder (z. B. nur in der Cloud) nicht stillschweigend auslassen
+                val lost = all.indices.filter { all[it] == null }
+                if (lost.isNotEmpty() && lost.size < all.size) toast(getString(R.string.err_import) + lost.joinToString(", ", " (", ")") { "${it + 1}" })
+                all.filterNotNull()
             }
             loading = false
             if (files.isEmpty()) toast(getString(R.string.err_import))
-            else if (files.size > 1 && !app.pro.isPro.value) app.pro.require {}
-            else { lastPhotos = files; startRecognition(files) }
+            else if (files.size > 1) app.pro.require(R.string.first_page_only to { read(files.take(1), R.string.pick_other) }) { read(files, R.string.pick_other) }
+            else read(files, R.string.pick_other)
         }
         // PDF: jede Seite als Bild rendern (weißer Grund, lange Seite 3300 px) und wie Fotos erkennen
         fun openPdfFile(uri: Uri) = scope.launch {
@@ -273,7 +303,7 @@ class MainActivity : ComponentActivity() {
             if (r == null || r.first.isEmpty()) toast(getString(R.string.err_pdf))
             else {
                 if (r.second > r.first.size) toast(getString(R.string.pdf_truncated, r.first.size, r.second))
-                lastPhotos = r.first; startRecognition(r.first)
+                read(r.first, R.string.menu_open_pdf)
             }
         }
         fun openMusicXml(uri: Uri) = scope.launch {
@@ -337,6 +367,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun openCamera() { app.recognizer.prepare(); screen = Screen.Capture }
+        fun openGallery() { app.recognizer.prepare(); gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        fun importPdf() = app.pro.require { openPdf.launch(arrayOf("application/pdf")) }
+
         /** Vom Stück zurück in die Bibliothek bzw. ins Liederbuch. */
         fun leavePiece() {
             app.engine.pause()
@@ -393,12 +427,13 @@ class MainActivity : ComponentActivity() {
                     pieces = pieces.filter { p -> list.none { it.id == p.id } }
                     app.library.deleteLater(list) { refresh() }
                 },
-                onCamera = { app.recognizer.prepare(); screen = Screen.Capture },
-                onGallery = { app.recognizer.prepare(); gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onCamera = { openCamera() },
+                onGallery = { openGallery() },
                 onImportXml = { openXml.launch(arrayOf("application/vnd.recordare.musicxml+xml", "application/xml", "text/xml", "*/*")) },
+                canBackup = { app.library.canBackup() },
                 onBackup = { backup.launch("Sheet2Tab ${java.time.LocalDate.now()}.zip") },
                 onRestore = { restore.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
-                onImportPdf = { app.pro.require { openPdf.launch(arrayOf("application/pdf")) } },
+                onImportPdf = { importPdf() },
                 onLicenses = { screen = Screen.Licenses },
                 pro = app.pro,
                 dark = dark,
@@ -408,7 +443,7 @@ class MainActivity : ComponentActivity() {
             is Screen.Piece -> androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
             ) { PieceScreen(
-                sc.info, app.library, app.engine, songs.firstOrNull { it.pieceId == sc.info.id }?.style.orEmpty(), songs.firstOrNull { it.pieceId == sc.info.id }?.band, dark, onDark,
+                sc.info, app.library, app.engine, songs.firstOrNull { it.pieceId == sc.info.id }, dark, onDark,
                 onBack = { leavePiece() },
                 onDeleted = {
                     pieces = pieces.filter { it.id != sc.info.id }; screen = Screen.Library
@@ -419,16 +454,18 @@ class MainActivity : ComponentActivity() {
                 sc.photo, progress, overlay, error,
                 onBack = { if (recognizing()) confirmCancel = {} else { screen = Screen.Library } },
                 onRetry = { startRecognition(lastPhotos.ifEmpty { listOf(sc.photo) }, retry = true) },
+                otherLabel = origin,
+                onOther = { when (origin) { R.string.pick_other -> openGallery(); R.string.menu_open_pdf -> importPdf(); else -> openCamera() } },
                 pageLabel = if (sc.pages > 1) stringResource(R.string.page_of, sc.page, sc.pages) else null,
             )
             Screen.Capture -> CaptureScreen(
                 newFile = { newCaptureFile() },
-                onDone = { files -> lastPhotos = files; startRecognition(files) },
+                onDone = { files -> read(files, R.string.photo_again) },
                 onCancel = { app.reader.dropAll(); app.recognizer.release(); screen = Screen.Library },
                 onShot = { f, before -> app.reader.start(f, before) },
                 onRetake = { app.reader.drop(it) },
             )
-            Screen.Songbook -> com.nicedevelopments.vomblatt.ui.SongbookScreen(songs, songsState, onBack = { screen = Screen.Library }, onOpen = { openSong(it) })
+            Screen.Songbook -> com.nicedevelopments.vomblatt.ui.SongbookScreen(songs, songsState, locked = !app.pro.isPro.value, onBack = { screen = Screen.Library }, onOpen = { openSong(it) })
             Screen.Licenses -> LicensesScreen(onBack = { screen = Screen.Library })
         } } }
         // Nur Testfassung: Erkennung per adb starten (am start … --es pages "/pfad/a.jpg,/pfad/b.jpg")

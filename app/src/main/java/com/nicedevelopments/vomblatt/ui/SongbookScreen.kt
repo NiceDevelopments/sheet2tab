@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
@@ -45,8 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -112,7 +111,7 @@ internal fun SongbookCard(count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-fun SongbookScreen(songs: List<Song>, state: SongbookState, onBack: () -> Unit, onOpen: (Song) -> Unit) {
+fun SongbookScreen(songs: List<Song>, state: SongbookState, /** Ohne Premium: Lieder, von denen es nur eine Hörprobe gibt, stehen für sich unter den anderen. */ locked: Boolean, onBack: () -> Unit, onOpen: (Song) -> Unit) {
     val ink = LocalInk.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -149,28 +148,46 @@ fun SongbookScreen(songs: List<Song>, state: SongbookState, onBack: () -> Unit, 
         }
         if (state.query.isBlank()) HorizontalPager(state.pager, Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top, key = { state.areas[it] ?: "" }) { page ->
             val area = state.areas[page]
-            SongList(remember(songs, area) { if (area == null) songs else songs.filter { it.area == area } }, state.list(area), Modifier.fillMaxSize()) { focus.clearFocus(); onOpen(it) }
-        } else SongList(found, state.hits, Modifier.weight(1f).fillMaxWidth()) { focus.clearFocus(); onOpen(it) }
+            SongList(remember(songs, area) { if (area == null) songs else songs.filter { it.area == area } }, state.list(area), locked, Modifier.fillMaxSize()) { focus.clearFocus(); onOpen(it) }
+        } else SongList(found, state.hits, locked, Modifier.weight(1f).fillMaxWidth()) { focus.clearFocus(); onOpen(it) }
     }
 }
 
 @Composable
-private fun SongList(songs: List<Song>, list: LazyListState, modifier: Modifier, onOpen: (Song) -> Unit) {
+private fun SongList(songs: List<Song>, list: LazyListState, locked: Boolean, modifier: Modifier, onOpen: (Song) -> Unit) {
     val ink = LocalInk.current
+    val all = remember(songs, locked) { Songbook.freeFirst(songs, locked) }
+    val free = remember(all, locked) { if (locked) all.takeWhile { it.hear == null } else all }
     LazyColumn(
         modifier, list,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
     ) {
         if (songs.isEmpty()) item { Text(stringResource(R.string.no_results), style = Type.body, color = ink.ink2, modifier = Modifier.padding(top = 24.dp)) }
-        items(songs, key = { it.id }) { s ->
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(ink.surface)
-                    .clickable(role = Role.Button) { onOpen(s) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(s.title, style = Type.item, color = ink.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (s.credit.isNotEmpty()) Text(s.credit, style = Type.label, color = ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        items(free, key = { it.id }) { SongRow(it, onOpen) }
+        if (free.size < all.size) {
+            item(key = "premium") {
+                Row(Modifier.padding(start = 4.dp, top = if (free.isEmpty()) 4.dp else 22.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, tint = ink.ink2, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(stringResource(R.string.pro_title), style = Type.label, color = ink.ink2)
+                }
             }
+            items(all.drop(free.size), key = { it.id }) { SongRow(it, onOpen) }
         }
     }
+}
+
+@Composable
+private fun SongRow(s: Song, onOpen: (Song) -> Unit) {
+    val ink = LocalInk.current
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(ink.surface)
+                    .clickable(role = Role.Button) { onOpen(s) }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.title, style = Type.item, color = if (s.fresh && com.nicedevelopments.vomblatt.BuildConfig.DEBUG) ink.warn else ink.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (s.credit.isNotEmpty()) Text(s.credit, style = Type.label, color = ink.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
 }

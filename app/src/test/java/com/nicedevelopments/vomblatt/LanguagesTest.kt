@@ -13,7 +13,7 @@ import java.io.File
  */
 class LanguagesTest {
     private val res = File("src/main/res")
-    private val langs = listOf("de", "en")
+    private val langs = com.nicedevelopments.vomblatt.ui.AppLanguage.ALL.map { it.first }
 
     /** Android führt Indonesisch in Ressourcen-Ordnern unter dem alten Kürzel „in“ – „values-id“ findet kein Gerät. */
     private fun folder(l: String) = if (l == "id") "in" else l
@@ -57,8 +57,34 @@ class LanguagesTest {
         assertEquals((langs - "en").map(::folder).toSet(), dirs)
     }
 
+    /** Die Mehrzahlformen, die Android in der Sprache wirklich abfragt – fehlt eine, steht dort „other“ und klingt falsch. */
+    @Test
+    fun pluralForms() {
+        val need = mapOf("pl" to "one few many other", "ru" to "one few many other", "cs" to "one few many other", "ar" to "zero one two few many other", "ja" to "other", "ko" to "other", "th" to "other", "zh" to "other", "id" to "other", "es" to "one many other", "pt" to "one many other", "fr" to "one many other", "it" to "one many other")
+        val plural = Regex("""<plurals name="([^"]+)">(.*?)</plurals>""", RegexOption.DOT_MATCHES_ALL)
+        for (l in langs - "en") for (m in plural.findAll(File(res, "values-${folder(l)}/strings.xml").readText())) {
+            val all = (need[l] ?: "one other").split(" ").toSet(); val there = Regex("""quantity="(\w+)"""").findAll(m.groupValues[2]).map { it.groupValues[1] }.toSet()
+            // „many“ gilt in den romanischen Sprachen erst ab einer Million, dort reicht „other“
+            assertTrue("$l/${m.groupValues[1]}: $there", all.containsAll(there) && there.containsAll(if (l in setOf("es", "pt", "fr", "it")) all - "many" else all))
+        }
+    }
+
+    @Test
+    fun latinDigits() = assertEquals("12 · -4", com.nicedevelopments.vomblatt.ui.latinDigits("١٢ · -4"))
+
+    @Test
+    fun languageTags() {
+        assertEquals("pt", com.nicedevelopments.vomblatt.ui.AppLanguage.known("pt-BR"))
+        assertEquals("id", com.nicedevelopments.vomblatt.ui.AppLanguage.known("in"))
+        assertEquals("nb", com.nicedevelopments.vomblatt.ui.AppLanguage.known("no-NO"))
+        assertEquals(null, com.nicedevelopments.vomblatt.ui.AppLanguage.known("tr"))
+        for (l in langs - "en") assertTrue(l, "<string name=\"lang\">$l</string>" in File(res, "values-${folder(l)}/strings.xml").readText())
+    }
+
     @Test
     fun musicNames() {
+        assertEquals("Bes", MusicNames.note(6 to -1, "nl"))
+        assertEquals("Sol♯", MusicNames.note(4 to 1, "pt"))
         assertEquals("Bb-Dur", MusicNames.key(-2, "de"))
         assertEquals("F#-Dur", MusicNames.key(6, "de"))
         assertEquals("B♭ major", MusicNames.key(-2, "en"))
